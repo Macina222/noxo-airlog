@@ -26,6 +26,7 @@ import androidx.compose.material.icons.rounded.Air
 import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.CloudOff
+import androidx.compose.material.icons.rounded.Grain
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Schedule
@@ -68,7 +69,6 @@ import java.time.LocalDateTime
 import pl.mzych.noxoairlog.data.ijpClassPm25
 import java.time.format.DateTimeFormatter
 
-private val TILE = 148.dp
 private val HM = DateTimeFormatter.ofPattern("HH:mm")
 
 /** Insight colours: OUTLOOK_COLORS in app.py. */
@@ -105,8 +105,8 @@ internal fun weatherIcon(code: Int?, gust: Double?, isDay: Boolean? = null): Ima
     }
 }
 
-private fun ijpColor(pm25: Double?): Color? = pm25?.let { hexColor(IJP_LEVELS[ijpClassPm25(it)].color) }
-private fun ijpName(pm25: Double): String = IJP_LEVELS[ijpClassPm25(pm25)].label.substringAfter("· ")
+internal fun ijpColor(pm25: Double?): Color? = pm25?.let { hexColor(IJP_LEVELS[ijpClassPm25(it)].color) }
+internal fun ijpName(pm25: Double): String = IJP_LEVELS[ijpClassPm25(pm25)].label.substringAfter("· ")
 /** Dark text on the light IJP classes, white on the two darkest (5–6), the theme's text colour on a grey (no data) tile. */
 internal fun textOn(pm25: Double?, noData: Color): Color = when {
     pm25 == null -> noData
@@ -145,46 +145,35 @@ fun TipsScreen(tips: TipsModel, now: NowModel, modifier: Modifier = Modifier, sc
             ScreenTitle("Outside")
             StatusLine(tips)
 
-            // --- inside vs outside -----------------------------------------------------------
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                val houseColor = ijpColor(indoorPm) ?: MaterialTheme.colorScheme.surfaceContainerHighest
-                HouseTile(houseColor, Modifier.size(TILE)) {
-                    TileText(
-                        icon = Icons.Rounded.Home, title = "Inside", pm25 = indoorPm,
-                        last = indoor?.let { d ->
-                            listOfNotNull(d.temperatureC?.let { "%.1f °C".format(it) }, d.humidityPct?.let { "%.0f %%".format(it) })
-                                .joinToString(" · ")
-                        } ?: "",
-                        topPad = 26.dp,
-                    )
-                }
-                val code = fc.firstOrNull()?.weatherCode
-                val skyColor = ijpColor(outdoor?.pm25) ?: MaterialTheme.colorScheme.surfaceContainerHighest
-                SkyTile(skyShapeFor(code), skyColor, Modifier.size(TILE)) {
-                    when {
-                        loading -> ShimmerBox(Modifier.size(64.dp), CircleShape)
-                        outdoor == null -> TileText(Icons.Rounded.CloudOff, "Outside", null, "Data unavailable")
-                        else -> TileText(
-                            icon = weatherIcon(code, fc.firstOrNull()?.gustKmh, fc.firstOrNull()?.isDay), title = "Outside", pm25 = outdoor.pm25,
-                            last = listOfNotNull(outdoor.tempC?.let { "%.0f °C".format(it) }, code?.let { WMO_LABELS[it] })
-                                .joinToString(" · "),
-                        )
-                    }
-                }
+            // --- outside (big) over inside (one line + comparison) --------------------------
+            val now0 = fc.firstOrNull()
+            when {
+                loading -> ShimmerBox(Modifier.fillMaxWidth().height(200.dp), RoundedCornerShape(28.dp))
+                outdoor == null -> AdvicePill(Icons.Rounded.CloudOff, MaterialTheme.colorScheme.outline,
+                    "Outdoor air unavailable", "Pull down to try again.")
+                else -> OutsideCard(
+                    pm25 = outdoor.pm25,
+                    icon = weatherIcon(now0?.weatherCode, now0?.gustKmh, now0?.isDay),
+                    weather = now0?.weatherCode?.let { WMO_LABELS[it] },
+                    tempC = outdoor.tempC,
+                    details = listOfNotNull(
+                        outdoor.pm10?.let { Icons.Rounded.Grain to "PM10 %.0f".format(it) },
+                        outdoor.humidityPct?.let { Icons.Rounded.WaterDrop to "%.0f %%".format(it) },
+                        now0?.windKmh?.let { Icons.Rounded.Air to "%.0f km/h".format(it) },
+                        now0?.precipProbPct?.let { Icons.Rounded.Umbrella to "%.0f %%".format(it) },
+                    ),
+                    source = if (outdoor.source == "model" || outdoor.stationKm == null) "Open-Meteo model"
+                        else "GIOŚ · ${outdoor.stationName} · ${"%.1f".format(outdoor.stationKm)} km away",
+                )
             }
-            outdoor?.let { o ->
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.align(Alignment.End)) {
-                    Icon(Icons.Rounded.Sensors, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(14.dp))
-                    Text(
-                        if (o.source == "model" || o.stationKm == null) "Open-Meteo model"
-                        else "GIOŚ · ${o.stationName} · ${"%.1f".format(o.stationKm)} km away",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(start = 4.dp),
-                    )
-                }
-            }
+            InsideRow(
+                pm25 = indoorPm,
+                climate = indoor?.let { d ->
+                    listOfNotNull(d.temperatureC?.let { "%.1f °C".format(it) }, d.humidityPct?.let { "%.0f %%".format(it) })
+                        .joinToString(" · ")
+                },
+                comparison = compareToOutside(indoorPm, outdoor?.pm25),
+            )
 
             // --- next 12 h + advice ----------------------------------------------------------
             when {
@@ -235,27 +224,87 @@ private fun StatusLine(tips: TipsModel) {
     )
 }
 
-/** Four centred lines inside a shape: title, big PM2.5, IJP class, last line. */
+/** "3× cleaner than outside", "4 µg/m³ more than outside"; null when either side is missing. */
+internal fun compareToOutside(inside: Double?, outside: Double?): String? {
+    if (inside == null || outside == null) return null
+    val diff = inside - outside
+    return when {
+        kotlin.math.abs(diff) < 2 -> "about the same as outside"
+        diff < 0 && inside >= 1 && outside / inside >= 2 -> "%.0f× cleaner than outside".format(outside / inside)
+        diff > 0 && outside >= 1 && inside / outside >= 2 -> "%.0f× dirtier than outside".format(inside / outside)
+        diff < 0 -> "%.0f µg/m³ less than outside".format(-diff)
+        else -> "%.0f µg/m³ more than outside".format(diff)
+    }
+}
+
+/** Big IJP-coloured card: weather, PM2.5 + class, a row of extra readings, the data source. */
 @Composable
-private fun TileText(icon: ImageVector, title: String, pm25: Double?, last: String, topPad: androidx.compose.ui.unit.Dp = 0.dp) {
+internal fun OutsideCard(pm25: Double?, icon: ImageVector, weather: String?, tempC: Double?,
+                         details: List<Pair<ImageVector, String>>, source: String?) {
+    val bg = ijpColor(pm25) ?: MaterialTheme.colorScheme.surfaceContainerHighest
     val c = textOn(pm25, MaterialTheme.colorScheme.onSurfaceVariant)
-    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(top = topPad, start = 14.dp, end = 14.dp)) {
+    Column(Modifier.fillMaxWidth().background(bg, RoundedCornerShape(28.dp)).padding(20.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(icon, contentDescription = null, tint = c, modifier = Modifier.size(14.dp))
-            Text(title, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = c,
-                modifier = Modifier.padding(start = 4.dp))
+            Icon(icon, contentDescription = null, tint = c, modifier = Modifier.size(40.dp))
+            Column(Modifier.padding(start = 12.dp).weight(1f)) {
+                Text("Outside", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = c)
+                weather?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = c.copy(alpha = 0.8f)) }
+            }
+            tempC?.let {
+                Text("%.0f °C".format(it), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold, color = c)
+            }
         }
-        Row(verticalAlignment = Alignment.Bottom) {
-            Text(pm25?.let { "%.0f".format(it) } ?: "—", style = MaterialTheme.typography.headlineMedium,
+        Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.padding(top = 12.dp)) {
+            Text(pm25?.let { "%.0f".format(it) } ?: "—", style = MaterialTheme.typography.displayMedium,
                 fontWeight = FontWeight.ExtraBold, color = c)
-            Text(" µg/m³", style = MaterialTheme.typography.labelSmall, color = c, modifier = Modifier.padding(bottom = 5.dp))
+            Text(" µg/m³ PM2.5", style = MaterialTheme.typography.labelLarge, color = c, modifier = Modifier.padding(bottom = 10.dp))
         }
         if (pm25 != null) {
-            Text("${ijpName(pm25)} · IJP", style = MaterialTheme.typography.labelSmall, color = c, maxLines = 1)
+            Text("${ijpName(pm25)} · IJP", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = c)
         }
-        if (last.isNotEmpty()) {
-            Text(last, style = MaterialTheme.typography.labelSmall, color = c.copy(alpha = 0.8f), maxLines = 1,
-                textAlign = TextAlign.Center)
+        if (details.isNotEmpty()) {
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.padding(top = 12.dp)) {
+                details.forEach { (ic, text) ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(ic, contentDescription = null, tint = c, modifier = Modifier.size(16.dp))
+                        Text(text, style = MaterialTheme.typography.labelLarge, color = c, maxLines = 1,
+                            modifier = Modifier.padding(start = 4.dp))
+                    }
+                }
+            }
+        }
+        source?.let {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 12.dp)) {
+                Icon(Icons.Rounded.Sensors, contentDescription = null, tint = c.copy(alpha = 0.7f), modifier = Modifier.size(14.dp))
+                Text(it, style = MaterialTheme.typography.labelSmall, color = c.copy(alpha = 0.7f), maxLines = 1,
+                    modifier = Modifier.padding(start = 4.dp))
+            }
+        }
+    }
+}
+
+/** Small inside row: house bubble in the IJP colour, PM2.5 + climate, and how it compares with outside. */
+@Composable
+internal fun InsideRow(pm25: Double?, climate: String?, comparison: String?) {
+    val bubble = ijpColor(pm25) ?: MaterialTheme.colorScheme.surfaceContainerHighest
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth()
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(28.dp))
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+    ) {
+        Box(Modifier.size(40.dp).background(bubble, CircleShape), contentAlignment = Alignment.Center) {
+            Icon(Icons.Rounded.Home, contentDescription = null, tint = textOn(pm25, MaterialTheme.colorScheme.onSurfaceVariant),
+                modifier = Modifier.size(22.dp))
+        }
+        Column(Modifier.padding(start = 12.dp)) {
+            Text(
+                listOfNotNull("Inside", pm25?.let { "%.0f µg/m³".format(it) } ?: "—", pm25?.let { ijpName(it) }, climate?.ifEmpty { null })
+                    .joinToString(" · "),
+                style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1,
+            )
+            Text(comparison?.replaceFirstChar { it.uppercase() } ?: "No reading from the purifier",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

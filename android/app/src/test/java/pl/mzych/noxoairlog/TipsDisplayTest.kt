@@ -36,4 +36,15 @@ class TipsDisplayTest {
         assertEquals(Color(0xFF0B1220), textOn(10.0, themeText))
         assertEquals(Color.White, textOn(200.0, themeText))
     }
+
+    @Test
+    fun insideComparedWithOutside() {
+        assertEquals(null, compareToOutside(null, 10.0))
+        assertEquals("about the same as outside", compareToOutside(10.0, 11.0))
+        assertEquals("8× cleaner than outside", compareToOutside(6.0, 48.0))
+        assertEquals("5 µg/m³ less than outside", compareToOutside(10.0, 15.0))
+        assertEquals("3× dirtier than outside", compareToOutside(30.0, 10.0))
+        assertEquals("5 µg/m³ more than outside", compareToOutside(15.0, 10.0))
+        assertEquals("10 µg/m³ less than outside", compareToOutside(0.4, 10.0))   // inside ~0: no silly ratio
+    }
 }

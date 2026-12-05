@@ -34,6 +34,7 @@ import androidx.compose.material.icons.rounded.Air
 import androidx.compose.material.icons.rounded.AutoGraph
 import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.Cloud
+import androidx.compose.material.icons.rounded.WaterDrop
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Link
@@ -145,11 +146,11 @@ fun DataGuideScreen(onClose: () -> Unit, modifier: Modifier = Modifier) {
                     Para("The dot is the median: half the week was below it, so it is a typical moment. The bar ends at P95, " +
                         "the bad moments. The dashed line is your limit. Green: even P95 stays under it; amber: only the " +
                         "peaks cross it; red: the air was above it more than half the time.")
-                    SubTitle("Outside: house vs weather")
+                    SubTitle("Outside: outdoor vs indoor air")
                     HouseVsSkyDrawing()
-                    Para("The house is your indoor air, the other shape is outside. Its form is the weather (sun, cloud, drop, " +
-                        "flake, burst for a storm). Both are coloured by the IJP class of their PM2.5, so you see at a glance " +
-                        "which side is cleaner — and whether airing would help.")
+                    Para("The big card is the air outside, the row under it your indoor air. Both are coloured by the IJP class " +
+                        "of their PM2.5, and the row says how much cleaner or dirtier inside is — so you see at a glance " +
+                        "whether airing would help.")
                     SubTitle("The rest, in short")
                     Bullet("Severity · 6 h (Now)", "The worst sensor at each moment on the Dyson scale: 0–1 Good, 1–2 Moderate, " +
                         "2–3 Bad and so on. The higher the line, the worse the air.")
@@ -443,9 +444,10 @@ private fun HouseVsSkyDrawing() {
     val inside = 6.0
     val outside = 48.0
     Example {
-        Row(horizontalArrangement = Arrangement.SpaceEvenly, modifier = Modifier.fillMaxWidth()) {
-            HouseTile(ijpTileColor(inside), Modifier.size(104.dp)) { ShapeLabel(Icons.Rounded.Home, inside) }
-            SkyTile(SkyShape.CLOUD, ijpTileColor(outside), Modifier.size(104.dp)) { ShapeLabel(Icons.Rounded.Cloud, outside) }
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutsideCard(outside, Icons.Rounded.Cloud, "Overcast", 3.0,
+                listOf(Icons.Rounded.WaterDrop to "85 %", Icons.Rounded.Air to "6 km/h"), null)
+            InsideRow(inside, null, compareToOutside(inside, outside))
         }
         Text("Inside ${ijpLabel(inside)}, outside ${ijpLabel(outside)}: airing now would make the air worse.",
             style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
@@ -453,14 +455,3 @@ private fun HouseVsSkyDrawing() {
 }
 
 private fun ijpLabel(pm25: Double): String = IJP_LEVELS[ijpClassPm25(pm25)].label.substringAfter("· ").lowercase()
-
-private fun ijpTileColor(pm25: Double): Color = hexColor(IJP_LEVELS[ijpClassPm25(pm25)].color)
-
-@Composable
-private fun ShapeLabel(icon: ImageVector, pm25: Double) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
-        Text("%.0f".format(pm25), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold, color = Color.White)
-        Text("µg/m³", style = MaterialTheme.typography.labelSmall, color = Color.White)
-    }
-}
