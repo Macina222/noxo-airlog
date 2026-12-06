@@ -49,3 +49,4 @@ android/.cxx/
 *.jks
 
 .superpowers/
+android/app/release/

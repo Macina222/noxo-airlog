@@ -372,17 +372,17 @@ private fun MainTabs(
     // underneath it and end with BottomBarSpacer() so their last card can be scrolled above it.
     Scaffold(
         modifier = modifier.fillMaxSize(),
-        // Header: beta notice (left), app name (centre), Settings (right) — the same on every tab.
+        // Header: first-release notice (left), app name (centre), Settings (right) — the same on every tab.
         topBar = {
             CenterAlignedTopAppBar(
                 title = { Text("Noxo AirLog", fontWeight = FontWeight.Bold) },
                 navigationIcon = {
                     AssistChip(
                         onClick = onOpenBeta,
-                        label = { Text("Beta") },
+                        label = { Text("Early") },
                         leadingIcon = { Icon(Icons.Rounded.Science, contentDescription = null, modifier = Modifier.size(18.dp)) },
                         shape = CircleShape,
-                        modifier = Modifier.padding(start = 12.dp).semantics { contentDescription = "In development: beta notice" },
+                        modifier = Modifier.padding(start = 12.dp).semantics { contentDescription = "First release: notice from the author" },
                     )
                 },
                 actions = {
