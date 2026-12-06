@@ -58,6 +58,17 @@ import pl.mzych.noxoairlog.data.showWelcome
 import pl.mzych.noxoairlog.data.StepId
 import pl.mzych.noxoairlog.data.ThemeMode
 import pl.mzych.noxoairlog.ui.theme.NoxoAirLogTheme
+import pl.mzych.noxoairlog.data.quickLook
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.rounded.Science
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.CenterAlignedTopAppBar
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -139,6 +150,8 @@ fun DysonApp() {
     }
     // The beta notice shows once per app start until "Don't show again" is ticked.
     var betaNoticeClosed by rememberSaveable { mutableStateOf(false) }
+    // Opened from the flask button in the header, at any time.
+    var betaNoticeOpen by rememberSaveable { mutableStateOf(false) }
     fun guideStepBack() {
         if (guideSingle || guideStep == 0) guideOpen = false
         else if (guideJumpedFrom >= 0 && guideStep == guideSteps(AppSettings.onboardingDevice).lastIndex) {
@@ -218,6 +231,7 @@ fun DysonApp() {
             onOpenGuide = openGuide,
             onTryDemo = startDemo,
             onExitDemo = exitDemo,
+            onOpenBeta = { betaNoticeOpen = true },
             modifier = Modifier.predictiveBack(tabBack, strength = 0.5f),
         )
         // First run (fresh install): Welcome over the tabs until Skip or a finished setup.
@@ -229,12 +243,13 @@ fun DysonApp() {
                 onSkip = AppSettings::markOnboardingSeen,
             )
         }
-        if (!showWelcome(AppSettings.collectorUrl, AppSettings.onboardingSeen || AppSettings.demoMode) && !guideOpen && !learnMoreOpen &&
+        if (betaNoticeOpen || !showWelcome(AppSettings.collectorUrl, AppSettings.onboardingSeen || AppSettings.demoMode) && !guideOpen && !learnMoreOpen &&
             !AppSettings.betaNoticeHidden && !betaNoticeClosed
         ) {
             BetaNoticeDialog(onClose = { dontShowAgain ->
                 if (dontShowAgain) AppSettings.hideBetaNotice()
                 betaNoticeClosed = true
+                betaNoticeOpen = false
             })
         }
         AnimatedVisibility(
@@ -332,7 +347,8 @@ private fun Modifier.predictiveBack(back: BackPreview, strength: Float = 1f): Mo
         clip = back.progress > 0f
     }
 
-/** Tabs + floating pill bar, with the settings button in the top-right corner of every tab. */
+/** Header + tabs + floating pill bar. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun MainTabs(
     pager: PagerState,
@@ -343,6 +359,7 @@ private fun MainTabs(
     onOpenGuide: () -> Unit,
     onTryDemo: () -> Unit,
     onExitDemo: () -> Unit,
+    onOpenBeta: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val motion = MaterialTheme.motionScheme
@@ -353,7 +370,30 @@ private fun MainTabs(
 
     // The pill floats over the content (no bar slot with its own background): screens scroll
     // underneath it and end with BottomBarSpacer() so their last card can be scrolled above it.
-    Scaffold(modifier = modifier.fillMaxSize()) { innerPadding ->
+    Scaffold(
+        modifier = modifier.fillMaxSize(),
+        // Header: beta notice (left), app name (centre), Settings (right) — the same on every tab.
+        topBar = {
+            CenterAlignedTopAppBar(
+                title = { Text("Noxo AirLog", fontWeight = FontWeight.Bold) },
+                navigationIcon = {
+                    AssistChip(
+                        onClick = onOpenBeta,
+                        label = { Text("Beta") },
+                        leadingIcon = { Icon(Icons.Rounded.Science, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                        shape = CircleShape,
+                        modifier = Modifier.padding(start = 12.dp).semantics { contentDescription = "In development: beta notice" },
+                    )
+                },
+                actions = {
+                    FilledTonalIconButton(onClick = onOpenSettings, modifier = Modifier.padding(end = 8.dp)) {
+                        Icon(Icons.Rounded.Settings, contentDescription = "Settings")
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
+            )
+        },
+    ) { innerPadding ->
         Column(Modifier.fillMaxSize().padding(top = innerPadding.calculateTopPadding())) {
         if (AppSettings.demoMode) DemoBanner(onExitDemo)
         Box(Modifier.fillMaxSize()) {
@@ -391,13 +431,6 @@ private fun MainTabs(
                     AppTab.REPORTS -> ReportsScreen(nowModel, scroll = scrolls[page])
                 }
             }
-            // Like the account picture in Google apps: always in the top-right corner, on every tab.
-            FilledTonalIconButton(
-                onClick = onOpenSettings,
-                modifier = Modifier.align(Alignment.TopEnd).padding(top = 4.dp, end = 12.dp),
-            ) {
-                Icon(Icons.Rounded.Settings, contentDescription = "Settings")
-            }
             PillNavBar(
                 // Follows the finger: switches as soon as the swipe passes half a page.
                 selected = AppTab.entries[pager.currentPage],
@@ -406,6 +439,8 @@ private fun MainTabs(
                     val hour = tipsModel.forecast.firstOrNull()
                     if (tab == AppTab.OUTSIDE && hour?.weatherCode != null) weatherIcon(hour.weatherCode, hour.gustKmh, hour.isDay) else tab.icon
                 },
+                // State gets a "!" when something stops the purifier working properly (empty tank, used-up filter…).
+                alertOn = { tab -> tab == AppTab.STATE && AppSettings.collectorSet && quickLook(nowModel.data, nowModel.maintenance).any { it.hard } },
                 onSelect = { tab ->
                     scope.launch {
                         if (tab.ordinal == pager.currentPage) scrolls[tab.ordinal].animateScrollTo(0)

@@ -344,6 +344,12 @@ def build_now_payload() -> dict:
     clsc_up = last["clsc"].upper()
     cdrr_val = last["cdrr"]
     dc_active = (clsc_up not in IDLE_CLSC) or (cdrr_val is not None and 0 < cdrr_val < 60)
+    # How long auto mode has been off (None while it is on). Capped by the rows loaded (~33 h).
+    auto_off_h = None
+    if last["auto"].upper() == "OFF":
+        on_rows = [i for i, r in enumerate(rows) if r["auto"].upper() != "OFF"]
+        off_since = rows[on_rows[-1] + 1]["ts"] if on_rows else rows[0]["ts"]
+        auto_off_h = round((last["ts"] - off_since).total_seconds() / 3600.0, 1)
 
     return {
         "timestamp": last["ts"].isoformat(),
@@ -369,6 +375,7 @@ def build_now_payload() -> dict:
             "power": last["fpwr"],
             "fan_speed": last["fnsp"],
             "auto_mode": last["auto"],
+            "auto_off_hours": auto_off_h,
             "night_mode": last["nmod"].upper() == "ON",
             "night_mode_raw": last["nmod"],
             "humidifier_enabled": last["hume"].upper() == "HUMD",

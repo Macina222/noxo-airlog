@@ -60,6 +60,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import pl.mzych.noxoairlog.data.NowData
+import pl.mzych.noxoairlog.data.Warning
+import pl.mzych.noxoairlog.data.WarningKind
+import pl.mzych.noxoairlog.data.quickLook
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Error
+import androidx.compose.material.icons.rounded.HdrAuto
+import androidx.compose.material3.Surface
 
 /** Airflow of the PH2 per fan speed, m³/h (same table as DYSON_PH2_FLOW_M3H in app.py). */
 private val FLOW_M3H = mapOf(
@@ -98,6 +105,7 @@ fun StateScreen(model: NowModel, onOpenSettings: () -> Unit, modifier: Modifier 
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            if (data != null) QuickLookPill(quickLook(data, model.maintenance))
 
             SectionTitle("Settings")
             // Big accent pill: power + airflow / mist / night-mode icons.
@@ -125,6 +133,50 @@ fun StateScreen(model: NowModel, onOpenSettings: () -> Unit, modifier: Modifier 
                 expanded = open == "clean", onToggle = { toggle("clean") })
             BottomBarSpacer()
         }
+    }
+}
+
+/** Small summary on top of State: "All good", or one line per warning (hard = red, soft = amber-ish tertiary). */
+@Composable
+private fun QuickLookPill(warnings: List<Warning>) {
+    val hard = warnings.any { it.hard }
+    val c = MaterialTheme.colorScheme
+    Surface(
+        shape = RoundedCornerShape(24.dp),
+        color = when {
+            hard -> c.errorContainer
+            warnings.isNotEmpty() -> c.tertiaryContainer
+            else -> c.surfaceContainerHigh
+        },
+        modifier = Modifier.fillMaxWidth().animateContentSize(),
+    ) {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (warnings.isEmpty()) {
+                QuickLookLine(Icons.Rounded.CheckCircle, "Quick look · All good", c.primary)
+            } else {
+                Text("Quick look", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                warnings.forEach {
+                    QuickLookLine(
+                        icon = if (it.hard) Icons.Rounded.Error else when (it.kind) {
+                            WarningKind.WATER -> Icons.Rounded.WaterDrop
+                            WarningKind.FILTER -> Icons.Rounded.FilterAlt
+                            WarningKind.DEEP_CLEAN -> Icons.Rounded.CleaningServices
+                            WarningKind.AUTO -> Icons.Rounded.HdrAuto
+                        },
+                        text = it.text,
+                        tint = if (it.hard) c.error else c.onTertiaryContainer,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun QuickLookLine(icon: ImageVector, text: String, tint: Color) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(18.dp))
+        Text(text, style = MaterialTheme.typography.bodyMedium)
     }
 }
 

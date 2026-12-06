@@ -34,6 +34,7 @@ data class MaintenanceInfo(
     val detail: String,
     /** "How is this worked out?" lines shown when the card is opened, with the real numbers. */
     val how: List<HowLine> = emptyList(),
+    val dueSoon: Boolean = false,   // close to the end (the ring turns amber / red) → a soft warning in Quick look
 )
 
 /** Kind of explanation line — picks its icon: where the data comes from, the method, the numbers, a note. */
@@ -185,6 +186,7 @@ private fun predictFilterLife(rows: List<Reading>): MaintenanceInfo? {
                 "It runs ${f1(dailyOnHours)} h a day on average (since the last filter change) → ${f0(remDays)} days → ~$estDate."
             else "It ran very little so far, so 12 h a day is assumed → ${f0(remDays)} days → ~$estDate."),
         ),
+        dueSoon = currentPct <= 15,
     )
 }
 
@@ -285,6 +287,7 @@ private fun predictDeepClean(rows: List<Reading>): MaintenanceInfo {
             HowLine(HowKind.METHOD, methodText),
             HowLine(HowKind.NUMBERS, "${f0(currentH)} h × ${f1(wallPerCltrHour)} = ${f0(remWallHours)} h ≈ ${f0(remDays)} days → ~$estDate."),
         ),
+        dueSoon = remDays <= 3,
     )
 }
 
@@ -413,5 +416,6 @@ private fun predictWaterTank(rows: List<Reading>, notes: TankNotes): Maintenance
             HowLine(HowKind.NUMBERS, timeText),
             HowLine(HowKind.NOTE, "Refill notes saved on the collector count too."),
         ),
+        dueSoon = remPct <= 20.0,
     )
 }

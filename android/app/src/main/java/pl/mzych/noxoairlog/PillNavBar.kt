@@ -23,6 +23,8 @@ import androidx.compose.material.icons.rounded.Assessment
 import androidx.compose.material.icons.rounded.ShowChart
 import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -59,6 +61,7 @@ fun PillNavBar(
     onSelect: (AppTab) -> Unit,
     modifier: Modifier = Modifier,
     iconFor: (AppTab) -> ImageVector = { it.icon },
+    alertOn: (AppTab) -> Boolean = { false },   // red "!" badge on the tab's icon
 ) {
     Surface(
         modifier = modifier,
@@ -72,14 +75,14 @@ fun PillNavBar(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             AppTab.entries.forEach { tab ->
-                PillNavItem(tab = tab, icon = iconFor(tab), selected = tab == selected, onClick = { onSelect(tab) })
+                PillNavItem(tab = tab, icon = iconFor(tab), selected = tab == selected, alert = alertOn(tab), onClick = { onSelect(tab) })
             }
         }
     }
 }
 
 @Composable
-private fun PillNavItem(tab: AppTab, icon: ImageVector, selected: Boolean, onClick: () -> Unit) {
+private fun PillNavItem(tab: AppTab, icon: ImageVector, selected: Boolean, alert: Boolean, onClick: () -> Unit) {
     val motion = MaterialTheme.motionScheme
     val background by animateColorAsState(
         targetValue = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
@@ -101,8 +104,10 @@ private fun PillNavItem(tab: AppTab, icon: ImageVector, selected: Boolean, onCli
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // Cross-fades when the icon changes (e.g. the Outside tab's weather).
-        Crossfade(targetState = icon, animationSpec = motion.defaultEffectsSpec(), label = "tab icon") {
-            Icon(imageVector = it, contentDescription = tab.label, tint = content)
+        BadgedBox(badge = { if (alert) Badge { Text("!") } }) {
+            Crossfade(targetState = icon, animationSpec = motion.defaultEffectsSpec(), label = "tab icon") {
+                Icon(imageVector = it, contentDescription = if (alert) "${tab.label}, needs attention" else tab.label, tint = content)
+            }
         }
         AnimatedVisibility(
             visible = selected,

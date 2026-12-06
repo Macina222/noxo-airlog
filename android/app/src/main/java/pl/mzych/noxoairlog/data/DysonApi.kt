@@ -45,6 +45,7 @@ data class NowData(
 /** Purifier settings and maintenance counters for the State tab (the "state" block of /api/now). */
 data class DeviceState(
     val autoMode: String,             // "ON" / "OFF": auto purify
+    val autoOffHours: Double? = null, // how long auto mode has been off (null while on / unknown)
     val nightMode: Boolean,
     val nightModeKnown: Boolean,      // false when the collector never logged nmod
     val humidifierOn: Boolean,
@@ -150,6 +151,7 @@ private fun parseNow(json: JSONObject): NowData {
         waterTankOk = if (state.isNull("water_tank_ok")) null else state.getBoolean("water_tank_ok"),
         device = DeviceState(
             autoMode = state.optString("auto_mode", "—"),
+            autoOffHours = state.doubleOrNull("auto_off_hours"),
             nightMode = state.optBoolean("night_mode"),
             nightModeKnown = state.optString("night_mode_raw").isNotBlank(),
             humidifierOn = state.optBoolean("humidifier_enabled"),
