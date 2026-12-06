@@ -50,3 +50,6 @@ android/.cxx/
 
 .superpowers/
 android/app/release/
+CLAUDE.md
+android/ROADMAP.md
+docs/superpowers/
