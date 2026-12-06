@@ -28,7 +28,7 @@ data class WeeklyReport(
 fun mondayOf(day: LocalDate): LocalDate = day.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
 
 fun buildWeeklyReport(allRows: List<Reading>, weekStart: LocalDate, thresholds: Map<String, Double>): WeeklyReport {
-    val rows = allRows.filterIndexed { i, r -> i == allRows.lastIndex || allRows[i + 1].t != r.t }
+    val rows = allRows.lastPerTimestamp()
     val isCurrent = weekStart == mondayOf(LocalDate.now(REPORT_ZONE))
     val startZ = weekStart.atStartOfDay(REPORT_ZONE)
     val start = startZ.toEpochSecond()
@@ -49,7 +49,7 @@ fun buildWeeklyReport(allRows: List<Reading>, weekStart: LocalDate, thresholds: 
         dayStats(rows, s, e, thresholds)
     }
 
-    val inWeek = rows.filter { it.t in start until end }
+    val inWeek = rows.between(start, end)
     val levels = POLLUTANT_KEYS.associateWith { k ->
         val vals = inWeek.mapNotNull { it.value(k) }.sorted()
         if (vals.isEmpty()) null else Levels(percentile(vals, 50.0), percentile(vals, 95.0), vals.last())

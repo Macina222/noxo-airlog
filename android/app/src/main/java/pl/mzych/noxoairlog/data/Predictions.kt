@@ -56,7 +56,7 @@ private val DAY_TIME = DateTimeFormatter.ofPattern("dd MMM, HH:mm", Locale.ENGLI
 
 fun predictMaintenance(allRows: List<Reading>, notes: TankNotes = TankNotes()): Maintenance? {
     // env.csv has some repeated timestamps; like load_data, keep only the last row of each.
-    val rows = allRows.filterIndexed { i, r -> i == allRows.lastIndex || allRows[i + 1].t != r.t }
+    val rows = allRows.lastPerTimestamp()
     if (rows.isEmpty()) return null
     return Maintenance(
         filter = predictFilterLife(rows),
@@ -326,8 +326,8 @@ private fun predictWaterTank(rows: List<Reading>, notes: TankNotes): Maintenance
     val refills = merge(autoRefills, notes.refills)
     val empties = merge(autoEmpties, notes.empties)
     // Like df.loc[a:b]: first row at/after a, last row at/before b.
-    fun firstAtOrAfter(t: Long) = rows.indexOfFirst { it.t >= t }
-    fun lastAtOrBefore(t: Long) = rows.indexOfLast { it.t <= t }
+    fun firstAtOrAfter(t: Long) = rows.firstAtOrAfter(t)
+    fun lastAtOrBefore(t: Long) = rows.lastAtOrBefore(t)
 
     // Average misting hours of one full tank, from complete refill → empty cycles.
     val calibrated = mutableListOf<Double>()
@@ -382,7 +382,7 @@ private fun predictWaterTank(rows: List<Reading>, notes: TankNotes): Maintenance
 
     val remMist = max(tankTotal - usedMist, 0.5)
     val remPct = (remMist / tankTotal * 100.0).coerceIn(3.0, 100.0)
-    val recent = rows.filter { it.t > rows[last].t - 24 * 3600 }
+    val recent = rows.between(rows.timeAt(last) - 24 * 3600 + 1, Long.MAX_VALUE)
     val duty = if (recent.isNotEmpty()) recent.count { it.misting }.toDouble() / recent.size else 0.0
 
     val headline: String

@@ -60,7 +60,7 @@ fun firstDay(rows: List<Reading>): LocalDate? =
 
 fun buildDailyReport(allRows: List<Reading>, day: LocalDate, thresholds: Map<String, Double>): DailyReport {
     // Duplicate timestamps (old double-logger rows): keep the last, like the dashboard.
-    val rows = allRows.filterIndexed { i, r -> i == allRows.lastIndex || allRows[i + 1].t != r.t }
+    val rows = allRows.lastPerTimestamp()
     val today = LocalDate.now(REPORT_ZONE)
     val isToday = day == today
     val dayStart = day.atStartOfDay(REPORT_ZONE)
@@ -84,8 +84,8 @@ private fun overallScore(r: Reading): Pair<String, Double>? =
     POLLUTANT_KEYS.mapNotNull { k -> severityScore(r.value(k), k)?.let { k to it } }.maxByOrNull { it.second }
 
 fun dayStats(rows: List<Reading>, start: Long, end: Long, thresholds: Map<String, Double>): DayStats {
-    val from = rows.indexOfFirst { it.t >= start }.let { if (it < 0) rows.size else it }
-    val to = rows.indexOfLast { it.t < end }
+    val from = rows.firstAtOrAfter(start).let { if (it < 0) rows.size else it }
+    val to = rows.lastAtOrBefore(end - 1)
     val day = if (from <= to) rows.subList(from, to + 1) else emptyList()
 
     val weights = LongArray(day.size) { i ->

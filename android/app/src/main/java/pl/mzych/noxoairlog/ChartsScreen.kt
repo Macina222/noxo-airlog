@@ -81,6 +81,7 @@ import pl.mzych.noxoairlog.data.UserNote
 import pl.mzych.noxoairlog.data.spikeTimeline
 import pl.mzych.noxoairlog.data.HistoryStore
 import pl.mzych.noxoairlog.data.Reading
+import pl.mzych.noxoairlog.data.between
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -216,7 +217,7 @@ fun ChartsScreen(modifier: Modifier = Modifier, scroll: ScrollState = rememberSc
 
             val end = readings.last().t
             val start = end - range.hours * 3600L
-            val inRange = remember(readings, range) { readings.filter { it.t > start } }
+            val inRange = remember(readings, range) { readings.between(start + 1, Long.MAX_VALUE) }
             // Spikes + causes, off the UI thread. The whole history goes in, so a long spike that began
             // before the range keeps its real start.
             val thresholds = AppSettings.thresholds

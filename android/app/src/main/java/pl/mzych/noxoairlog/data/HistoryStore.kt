@@ -60,21 +60,21 @@ object HistoryStore {
     private const val PAGE = 5000
 
     private val mutex = Mutex()
-    private var cache: MutableList<Reading>? = null
+    private var cache: ReadingTable? = null
 
     private fun file(context: Context) = File(context.filesDir, FILE_NAME)
 
-    /** All stored readings, oldest first (loaded from disk once, then kept in memory). */
+    /** All stored readings, oldest first (loaded from disk once, then kept in memory as a compact [ReadingTable]). */
     suspend fun readings(context: Context): List<Reading> =
         if (AppSettings.demoMode) withContext(Dispatchers.IO) { Demo.readings() }
-        else mutex.withLock { loadLocked(context).toList() }
+        else mutex.withLock { loadLocked(context).snapshot() }
 
     /** Download everything newer than what we have. [onProgress] gets the running count of new rows. */
     suspend fun sync(context: Context, onProgress: (Int) -> Unit = {}): SyncResult = if (AppSettings.demoMode) {
         SyncResult(added = 0, total = readings(context).size)   // the demo never downloads
     } else mutex.withLock {
-        val list = loadLocked(context)
-        var since = list.lastOrNull()?.t ?: 0L
+        val table = loadLocked(context)
+        var since = table.snapshot().lastOrNull()?.t ?: 0L
         var added = 0
         withContext(Dispatchers.IO) {
             val out = file(context)
@@ -86,14 +86,14 @@ object HistoryStore {
                 val fresh = ArrayList<Reading>(rows.length())
                 for (i in 0 until rows.length()) fresh += rowToReading(columns, rows.getJSONArray(i))
                 out.appendText(fresh.joinToString(separator = "") { it.toCsvLine() })
-                list += fresh
+                fresh.forEach(table::add)
                 added += fresh.size
                 since = page.optLong("next_since", fresh.last().t)
                 withContext(Dispatchers.Main) { onProgress(added) }
                 if (!page.optBoolean("more")) break
             }
         }
-        SyncResult(added = added, total = list.size)
+        SyncResult(added = added, total = table.snapshot().size)
     }
 
     /** Settings → "Re-download history": forget the local copy; the next sync fetches everything. */
@@ -101,17 +101,18 @@ object HistoryStore {
         if (AppSettings.demoMode) return   // never touch the real copy from the demo
         mutex.withLock {
             withContext(Dispatchers.IO) { file(context).delete() }
-            cache = mutableListOf()
+            cache = ReadingTable()
         }
     }
 
-    private suspend fun loadLocked(context: Context): MutableList<Reading> {
+    private suspend fun loadLocked(context: Context): ReadingTable {
         cache?.let { return it }
         val loaded = withContext(Dispatchers.IO) {
             File(context.filesDir, OLD_FILE_NAME).delete()
             val f = file(context)
-            if (!f.exists()) mutableListOf()
-            else f.useLines { lines -> lines.mapNotNull { parseCsvLine(it) }.toMutableList() }
+            ReadingTable().also { table ->
+                if (f.exists()) f.useLines { lines -> lines.forEach { line -> parseCsvLine(line)?.let(table::add) } }
+            }
         }
         cache = loaded
         return loaded
@@ -133,8 +134,8 @@ object HistoryStore {
             t = p[0].toLongOrNull() ?: return null,
             pm25 = d(1), pm10 = d(2), voc = d(3), nox = d(4), hcho = d(5),
             tempC = d(6), humidityPct = d(7), misting = p[8] == "1",
-            powerOn = p[9] == "1", wacd = p[10].intern(), hflr = d(11), cltr = d(12), wath = d(13), cdrr = d(14),
-            clsc = p[15].intern(),  // a handful of distinct codes: share one copy across ~500k rows
+            powerOn = p[9] == "1", wacd = p[10], hflr = d(11), cltr = d(12), wath = d(13), cdrr = d(14),
+            clsc = p[15],
         )
     }
 
@@ -153,9 +154,9 @@ object HistoryStore {
             tempC = d("temp_c"), humidityPct = d("humidity_pct"),
             misting = s("msta").equals("HUMD", true),
             powerOn = s("fpwr").equals("ON", true),
-            wacd = s("wacd").uppercase().intern(),
+            wacd = s("wacd").uppercase(),
             hflr = d("hflr"), cltr = d("cltr"), wath = d("wath"), cdrr = d("cdrr"),
-            clsc = s("clsc").intern(),
+            clsc = s("clsc"),
         )
     }
 

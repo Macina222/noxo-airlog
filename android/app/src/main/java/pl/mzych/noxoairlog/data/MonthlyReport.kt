@@ -78,7 +78,7 @@ data class Usage(
 
 /** Port of _runtime_stats: time since the previous reading, capped at 15 min. */
 fun usage(rows: List<Reading>, start: Long, end: Long): Usage {
-    val sub = rows.filter { it.t in start until end }
+    val sub = rows.between(start, end)
     var active = 0.0
     var mist = 0.0
     for (i in 1 until sub.size) {
@@ -122,7 +122,7 @@ data class MonthlyReport(
 )
 
 fun buildMonthlyReport(allRows: List<Reading>, month: YearMonth, thresholds: Map<String, Double>): MonthlyReport {
-    val rows = allRows.filterIndexed { i, r -> i == allRows.lastIndex || allRows[i + 1].t != r.t }
+    val rows = allRows.lastPerTimestamp()
     val isCurrent = month == YearMonth.now(REPORT_ZONE)
     val startZ = month.atDay(1).atStartOfDay(REPORT_ZONE)
     val start = startZ.toEpochSecond()
@@ -137,7 +137,7 @@ fun buildMonthlyReport(allRows: List<Reading>, month: YearMonth, thresholds: Map
         dayStats(rows, s, min(e, maxOf(end, s)), thresholds)
     }
 
-    val inMonth = rows.filter { it.t in start until end }
+    val inMonth = rows.between(start, end)
     // Routine: plain mean per weekday × hour, like the dashboard's pivot table.
     val routine = ROUTINE_METRICS.associateWith { metric ->
         val sum = Array(7) { DoubleArray(24) }

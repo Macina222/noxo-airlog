@@ -103,7 +103,7 @@ fun spikeTimeline(rows: List<Reading>, thresholds: Map<String, Double>, notes: L
     val events = groupSpikes(findEpisodes(rows, thresholds, SPIKE_KEYS), thresholds).filter { it.end >= fromT }
     if (events.isEmpty()) return emptyList()
     val from = events.minOf { it.start } - ACTIVITY_WARMUP_S
-    val activities = detectActivities(rows.filter { it.t >= from })
+    val activities = detectActivities(rows.between(from, Long.MAX_VALUE))
     return events.map { CausedSpike(it, assignCause(it, activities, notes)) }
 }
 
