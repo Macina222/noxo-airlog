@@ -4,7 +4,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
-/** Newest GitHub Release. Release tags must be "v" + versionName (e.g. v1.1), see android/ROADMAP.md. */
+/** Newest GitHub Release. Release tags must be "v" + versionName (e.g. v1.1) and published as a full release: `releases/latest` skips drafts and pre-releases. */
 data class LatestRelease(val version: String, val url: String)
 
 private const val LATEST_RELEASE_API = "https://api.github.com/repos/Macina222/noxo-airlog/releases/latest"
