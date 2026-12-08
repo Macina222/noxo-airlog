@@ -154,7 +154,7 @@ charging.
 ## Notifications
 
 *Optional.* The collector can send notifications to your phone, even when the app is closed: water tank empty,
-pollution episodes, a good time to air the flat (quiet at night). Install the free **ntfy** app (F-Droid or
+"Water tank back in — filled?" after you put the tank back (tap it to answer in the app), pollution episodes, a good time to air the flat (quiet at night). Install the free **ntfy** app (F-Droid or
 Google Play), then on the collector:
 
 ```bash

@@ -101,7 +101,29 @@ suspend fun fetchTankNotes(): TankNotes = withContext(Dispatchers.IO) {
     val events = getJson("/api/events").getJSONArray("events")
     val all = List(events.length()) { events.getJSONObject(it) }
     fun times(type: String) = all.filter { it.optString("type") == type }.map { it.getLong("t") }.sorted()
-    TankNotes(refills = times("refill"), empties = times("tank_empty"))
+    TankNotes(refills = times("refill"), empties = times("tank_empty"), checks = times("tank_checked"))
+}
+
+/** The collector is reachable but predates POST /api/events (needs the v1.1 collector files). */
+class CollectorTooOld : Exception("The collector needs updating")
+
+/** Answer to "Water tank filled?" for the tank event that ended at [t] (epoch s), stored on the collector. */
+suspend fun postTankAnswer(t: Long, filled: Boolean, baseUrl: String = AppSettings.collectorUrl) = withContext(Dispatchers.IO) {
+    val body = JSONObject().put("t", t).put("type", if (filled) "refill" else "tank_checked").toString()
+    val connection = URL("$baseUrl/api/events").openConnection() as HttpURLConnection
+    connection.connectTimeout = 5_000
+    connection.readTimeout = 8_000
+    connection.requestMethod = "POST"
+    connection.doOutput = true
+    connection.setRequestProperty("Content-Type", "application/json")
+    try {
+        connection.outputStream.use { it.write(body.toByteArray()) }
+        val code = connection.responseCode
+        if (code == 404 || code == 405 || code == 501) throw CollectorTooOld()   // old api.py: no do_POST
+        if (code != 200) error("Collector answered $code")
+    } finally {
+        connection.disconnect()
+    }
 }
 
 /** All dashboard notes (time + type), oldest first — for the Charts spike causes. */

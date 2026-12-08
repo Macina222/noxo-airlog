@@ -1,6 +1,7 @@
 package pl.mzych.noxoairlog
 
 import pl.mzych.noxoairlog.data.TileTarget
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -71,8 +72,21 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 
 class MainActivity : ComponentActivity() {
+    /** Tab asked for by a link (noxoairlog://state from the tank-question push); null once shown. */
+    private var linkedTab by mutableStateOf<AppTab?>(null)
+
+    private fun readLink(intent: Intent?) {
+        if (intent?.data?.scheme == "noxoairlog" && intent.data?.host == "state") linkedTab = AppTab.STATE
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        readLink(intent)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) readLink(intent)   // not again after rotation
         AppSettings.init(applicationContext)   // load saved settings before the first screen draws
         Demo.init(applicationContext)
         setContent {
@@ -87,14 +101,14 @@ class MainActivity : ComponentActivity() {
                 enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
             }
             NoxoAirLogTheme(darkTheme = dark) {
-                DysonApp()
+                DysonApp(linkedTab, onLinkOpened = { linkedTab = null })
             }
         }
     }
 }
 
 @Composable
-fun DysonApp() {
+fun DysonApp(linkedTab: AppTab? = null, onLinkOpened: () -> Unit = {}) {
     // Which tab is open. "rememberSaveable" keeps it when the screen rotates.
     // The pager is the single source of truth for the open tab (it survives rotation by itself).
     val pager = rememberPagerState(initialPage = AppTab.NOW.ordinal) { AppTab.entries.size }
@@ -106,6 +120,13 @@ fun DysonApp() {
     val nowModel = rememberNowModel()
     // Outdoor data for the Tips tab, also kept across tab switches.
     val tipsModel = rememberTipsModel()
+    // A link (the tank-question push) opens its tab over whatever page was open.
+    LaunchedEffect(linkedTab) {
+        val tab = linkedTab ?: return@LaunchedEffect
+        settingsOpen = false
+        pager.scrollToPage(tab.ordinal)
+        onLinkOpened()
+    }
 
     // Predictive back: how far the back gesture has gone (0 = not started, 1 = fully dragged)
     // and from which screen edge it started. The page under the finger follows these.

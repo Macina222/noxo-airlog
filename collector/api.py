@@ -246,20 +246,82 @@ def build_rows_payload(since: int, limit: int) -> dict:
 EVENTS_FILE = Path.home() / "dyson_events.json"  # pushed by the dashboard over SSH (push_user_events)
 
 
-def build_events_payload() -> dict:
-    """User notes typed in the dashboard ("Refilled water tank" etc.), as epoch seconds + type."""
+# Answers from the app ("Water tank filled?"). A separate file: the dashboard rewrites EVENTS_FILE whole.
+PHONE_EVENTS_FILE = Path.home() / "dyson_phone_events.json"
+PHONE_EVENT_TYPES = {"refill", "tank_checked"}
+PHONE_EVENTS_KEEP = 500
+PHONE_EVENT_MAX_BYTES = 1024
+_phone_lock = threading.Lock()
+
+
+def _read_events(path: Path) -> list[dict]:
     try:
-        data = json.loads(EVENTS_FILE.read_text())
+        data = json.loads(path.read_text())
     except (OSError, ValueError):
-        data = []
+        return []
+    return data if isinstance(data, list) else []
+
+
+def build_events_payload() -> dict:
+    """User notes (dashboard + app answers), as epoch seconds + type."""
     events = []
-    for e in data if isinstance(data, list) else []:
+    for e in _read_events(EVENTS_FILE) + _read_events(PHONE_EVENTS_FILE):
         try:
             t = int(datetime.fromisoformat(e["ts"]).timestamp())
         except (KeyError, ValueError, TypeError):
             continue
         events.append({"t": t, "type": str(e.get("type", ""))})
     return {"events": sorted(events, key=lambda e: e["t"])}
+
+
+def add_phone_event(body: bytes) -> dict:
+    """Validates and stores one answer from the app (POST /api/events). Raises ValueError on bad input."""
+    if len(body) > PHONE_EVENT_MAX_BYTES:
+        raise ValueError("body too large")
+    try:
+        data = json.loads(body)
+    except ValueError:
+        raise ValueError("body is not JSON") from None
+    if not isinstance(data, dict) or data.get("type") not in PHONE_EVENT_TYPES:
+        raise ValueError(f"type must be one of {sorted(PHONE_EVENT_TYPES)}")
+    t = data.get("t")
+    now = time.time()
+    if not isinstance(t, int) or isinstance(t, bool) or not now - 7 * 86400 <= t <= now + 300:
+        raise ValueError("t must be epoch seconds within the last 7 days")
+    event = {"ts": datetime.fromtimestamp(t).astimezone().isoformat(), "type": data["type"]}
+    with _phone_lock:
+        kept = (_read_events(PHONE_EVENTS_FILE) + [event])[-PHONE_EVENTS_KEEP:]
+        tmp = PHONE_EVENTS_FILE.with_suffix(".tmp")
+        tmp.write_text(json.dumps(kept, indent=1))
+        tmp.replace(PHONE_EVENTS_FILE)
+    return {"t": t, "type": data["type"]}
+
+
+TANK_MERGE_S = 30 * 60  # tank alerts less than this apart are one event (the purifier's warnings flicker)
+
+
+def tank_events(points: list[tuple[int, str]]) -> list[dict]:
+    """Groups (epoch s, wacd) rows, oldest first, into tank events: alerts (TNKE empty / TNKP out) less than
+    TANK_MERGE_S apart. end = time of the last alert → NONE (None while the alert is on);
+    first_empty = first TNKE row (None = the tank was only taken out). Mirrors data/TankEvents.kt."""
+    events: list[dict] = []
+    for t, code in points:
+        code = (code or "").strip().upper()
+        if code in ("", "NAN"):
+            continue
+        if code == "NONE":
+            if events and events[-1]["end"] is None:
+                events[-1]["end"] = t
+            continue
+        last = events[-1] if events else None
+        if last is not None and (last["end"] is None or t - last["end"] < TANK_MERGE_S):
+            last["end"] = None
+        else:
+            last = {"start": t, "end": None, "first_empty": None}
+            events.append(last)
+        if code == "TNKE" and last["first_empty"] is None:
+            last["first_empty"] = t
+    return events
 
 
 def severity(val: float | None, key: str) -> tuple[int, float]:
@@ -528,6 +590,25 @@ class Handler(BaseHTTPRequestHandler):
         except Exception as exc:
             err = json.dumps({"error": str(exc)}).encode("utf-8")
             self._send(500, err, "application/json")
+
+    def do_POST(self):
+        if urlparse(self.path).path != "/api/events":
+            self._send(404, b'{"error":"Not found"}', "application/json")
+            return
+        try:
+            length = int(self.headers.get("Content-Length", ""))
+        except ValueError:
+            length = -1
+        if not 0 < length <= PHONE_EVENT_MAX_BYTES:
+            self._send(400, b'{"error":"Content-Length missing or too large"}', "application/json")
+            return
+        try:
+            payload = add_phone_event(self.rfile.read(length))
+            self._send(200, json.dumps(payload).encode("utf-8"), "application/json; charset=utf-8")
+        except ValueError as exc:
+            self._send(400, json.dumps({"error": str(exc)}).encode("utf-8"), "application/json")
+        except Exception as exc:
+            self._send(500, json.dumps({"error": str(exc)}).encode("utf-8"), "application/json")
 
     def log_message(self, format, *args):
         pass

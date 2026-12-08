@@ -181,7 +181,7 @@ fun guideSteps(device: CollectorDevice?): List<GuideStep> {
         GuideStep(
             StepId.NOTIFY, "Notifications",
             "The collector can send notifications to this phone, even when the app is closed: water tank empty, " +
-                "pollution episodes, a good time to air the flat (quiet at night). Install the free ntfy app " +
+                "a \"filled?\" question after you put the tank back, pollution episodes, a good time to air the flat (quiet at night). Install the free ntfy app " +
                 "(F-Droid or Google Play), then run this on the collector — it shows a private topic name: in ntfy " +
                 "tap + and subscribe to it. A test notification follows.",
             listOf(cd, "$py setup.py --notify"),

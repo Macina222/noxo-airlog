@@ -23,7 +23,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from api import load_rows, read_battery  # noqa: E402  (same directory on the phone)
+from api import TANK_MERGE_S, build_events_payload, load_rows, read_battery, tank_events  # noqa: E402  (same directory on the phone)
 
 HOME = Path.home()
 CONFIG_FILE = HOME / "notify_config.json"
@@ -44,6 +44,7 @@ DEFAULT_CONFIG = {
         "indoor_voc": True,
         "indoor_hcho": True,
         "water_tank": True,
+        "tank_question": True,
         "filter": True,
         "collector_power": True,
         "collector_stale": True,
@@ -113,13 +114,16 @@ def load_config() -> dict:
     return cfg
 
 
-def send(cfg: dict, title: str, message: str, priority: int = 3, tags: list[str] | None = None) -> None:
+def send(cfg: dict, title: str, message: str, priority: int = 3, tags: list[str] | None = None,
+         click: str | None = None) -> None:
     """Publish via ntfy's JSON API (UTF-8 safe, unlike the header-based API)."""
     if not cfg.get("topic"):
         raise RuntimeError("No ntfy topic configured")
     body = {"topic": cfg["topic"], "title": title, "message": message, "priority": priority}
     if tags:
         body["tags"] = tags
+    if click:
+        body["click"] = click  # tapping the notification opens this link
     req = urllib.request.Request(
         cfg["server"].rstrip("/"),
         data=json.dumps(body).encode("utf-8"),
@@ -364,6 +368,44 @@ def rule_water_tank(rows: list[dict], now: datetime, cfg: dict) -> dict | None:
     }
 
 
+TANK_QUESTION_AFTER_S = 5 * 60      # tank back in this long → ask (absorbs flicker)
+TANK_QUESTION_EXPIRES_S = 24 * 3600  # unanswered after this → stays counted as a refill
+TANK_QUESTION_CLICK = "noxoairlog://state"
+
+
+def rule_tank_question(rows: list[dict], now: datetime, cfg: dict, state: dict, answers: list[int]) -> dict | None:
+    """Tank taken out (not empty) and put back: ask in the app whether it was refilled. One push per event."""
+    events = tank_events([(int(r["ts"].timestamp()), r["wacd"]) for r in rows])
+    if not events or not rows:
+        return None
+    ev = events[-1]
+    end = ev["end"]
+    age = now.timestamp() - end if end is not None else -1
+    firing = (
+        end is not None
+        and ev["first_empty"] is None
+        and rows[-1]["wacd"].strip().upper() == "NONE"
+        and TANK_QUESTION_AFTER_S <= age < TANK_QUESTION_EXPIRES_S
+        and all(abs(a - end) > TANK_MERGE_S for a in answers)
+        and state.get("_tank_question") != end
+    )
+
+    def mark_sent():
+        state["_tank_question"] = end
+
+    return {
+        "firing": firing,
+        "clear": not firing,
+        "title": "Water tank back in — filled?",
+        "message": "Tap to answer in Noxo AirLog.",
+        "priority": 3,
+        "tags": ["droplet"],
+        "recovery": None,
+        "click": TANK_QUESTION_CLICK,
+        "on_sent": mark_sent,
+    }
+
+
 def rule_filter(rows: list[dict], now: datetime, cfg: dict) -> dict | None:
     pct = rows[-1]["hflr"] if rows else None
     if pct is None:
@@ -430,11 +472,17 @@ def in_quiet_hours(cfg: dict, now: datetime) -> bool:
 
 
 def evaluate(cfg: dict, state: dict, now: datetime) -> list[tuple[str, dict]]:
-    rows = load_rows(max_rows=120)
+    rows = load_rows(max_rows=1500)  # 24 h + margin for the tank question; the other rules read the tail
     results: dict[str, dict | None] = {}
     for key in POLLUTANTS:
         results[key] = rule_pollutant(key, rows, now, cfg)
     results["water_tank"] = rule_water_tank(rows, now, cfg)
+    if cfg["enabled"].get("tank_question"):
+        try:
+            answers = [e["t"] for e in build_events_payload()["events"] if e["type"] in ("refill", "tank_checked")]
+        except Exception:
+            answers = []
+        results["tank_question"] = rule_tank_question(rows, now, cfg, state, answers)
     results["filter"] = rule_filter(rows, now, cfg)
     results["collector_stale"] = rule_collector_stale(rows, now, cfg)
     results["collector_power"] = rule_collector_power(state, now, cfg)
@@ -478,7 +526,7 @@ def run_once(cfg: dict, dry_run: bool = False) -> list[str]:
             log.append(f"{key}: SEND {res['title']}")
             if not dry_run:
                 try:
-                    send(cfg, res["title"], res["message"], res["priority"], res["tags"])
+                    send(cfg, res["title"], res["message"], res["priority"], res["tags"], res.get("click"))
                 except Exception as exc:
                     # Leave this episode closed so it retries next round, and still save the others'
                     # state below; otherwise alerts already sent this round would be sent again.

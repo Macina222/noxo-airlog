@@ -63,6 +63,15 @@ import pl.mzych.noxoairlog.data.NowData
 import pl.mzych.noxoairlog.data.Warning
 import pl.mzych.noxoairlog.data.WarningKind
 import pl.mzych.noxoairlog.data.quickLook
+import pl.mzych.noxoairlog.data.REPORT_ZONE
+import pl.mzych.noxoairlog.data.TankEvent
+import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.remember
+import kotlinx.coroutines.launch
+import java.time.Instant
+import java.time.format.DateTimeFormatter
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Error
 import androidx.compose.material.icons.rounded.HdrAuto
@@ -105,6 +114,7 @@ fun StateScreen(model: NowModel, onOpenSettings: () -> Unit, modifier: Modifier 
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            model.tankQuestion?.let { TankQuestionCard(it, model::answerTank) }
             if (data != null) QuickLookPill(quickLook(data, model.maintenance))
 
             SectionTitle("Settings")
@@ -135,6 +145,40 @@ fun StateScreen(model: NowModel, onOpenSettings: () -> Unit, modifier: Modifier 
         }
     }
 }
+
+/** "Water tank filled?" after the tank was taken out and put back (answer stored on the collector). */
+@Composable
+private fun TankQuestionCard(event: TankEvent, onAnswer: suspend (filled: Boolean) -> String?) {
+    val scope = rememberCoroutineScope()
+    var posting by remember(event) { mutableStateOf(false) }
+    var problem by remember(event) { mutableStateOf<String?>(null) }
+    fun answer(filled: Boolean) {
+        posting = true
+        scope.launch {
+            problem = onAnswer(filled)
+            posting = false
+        }
+    }
+    val c = MaterialTheme.colorScheme
+    Surface(shape = RoundedCornerShape(24.dp), color = c.secondaryContainer, modifier = Modifier.fillMaxWidth().animateContentSize()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(Icons.Rounded.WaterDrop, contentDescription = null, tint = c.onSecondaryContainer)
+                Text("Water tank filled?", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            }
+            Text("The tank was out ${HM.format(Instant.ofEpochSecond(event.start).atZone(REPORT_ZONE))}–" +
+                "${HM.format(Instant.ofEpochSecond(event.end ?: event.start).atZone(REPORT_ZONE))}.",
+                style = MaterialTheme.typography.bodyMedium)
+            problem?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = c.error) }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = { answer(true) }, enabled = !posting, modifier = Modifier.weight(1f)) { Text("Yes, new full tank") }
+                OutlinedButton(onClick = { answer(false) }, enabled = !posting, modifier = Modifier.weight(1f)) { Text("No, just checking") }
+            }
+        }
+    }
+}
+
+private val HM = DateTimeFormatter.ofPattern("HH:mm")
 
 /** Small summary on top of State: "All good", or one line per warning (hard = red, soft = amber-ish tertiary). */
 @Composable

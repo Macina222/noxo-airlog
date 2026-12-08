@@ -1,4 +1,5 @@
 """Checks for the collector's riskiest logic. Run:  python -m unittest discover collector"""
+import json
 import tempfile
 import unittest
 from datetime import datetime, timedelta, timezone
@@ -111,5 +112,128 @@ class NotifyTest(unittest.TestCase):
         self.assertNotIn("b", state)          # failed: retried next round
 
 
+
+def epoch(day: int, h: int, m: int) -> int:
+    return int(datetime(2026, 12, day, h, m, tzinfo=timezone.utc).timestamp())
+
+
+def minutes(day: int, spans: list[tuple[str, int, int, int, int]]) -> list[tuple[int, str]]:
+    """[(code, h0, m0, h1, m1)] → one (epoch, code) per minute, h0:m0 to h1:m1 inclusive."""
+    out = []
+    for code, h0, m0, h1, m1 in spans:
+        t, end = epoch(day, h0, m0), epoch(day, h1, m1)
+        while t <= end:
+            out.append((t, code))
+            t += 60
+    return out
+
+
+FLICKER = minutes(6, [("TNKE", 14, 0, 14, 0), ("NONE", 14, 1, 14, 1), ("TNKE", 14, 2, 14, 15),
+                      ("NONE", 14, 16, 14, 16), ("TNKP", 14, 17, 14, 18), ("NONE", 14, 19, 15, 0)])
+
+
+class EventsTest(unittest.TestCase):
+    def setUp(self):
+        d = tempfile.TemporaryDirectory()
+        self.addCleanup(d.cleanup)
+        self.dash = Path(d.name) / "dash.json"
+        self.phone = Path(d.name) / "phone.json"
+        for name, path in (("EVENTS_FILE", self.dash), ("PHONE_EVENTS_FILE", self.phone)):
+            p = mock.patch.object(api, name, path)
+            p.start()
+            self.addCleanup(p.stop)
+        self.now = int(datetime.now(timezone.utc).timestamp())
+
+    def test_flicker_is_one_event(self):
+        ev = api.tank_events(FLICKER)
+        self.assertEqual(ev, [{"start": epoch(6, 14, 0), "end": epoch(6, 14, 19), "first_empty": epoch(6, 14, 0)}])
+
+    def test_events_split_after_30_min(self):
+        pts = minutes(1, [("TNKP", 10, 0, 10, 1), ("NONE", 10, 2, 10, 39), ("TNKP", 10, 40, 10, 40),
+                          ("NONE", 10, 41, 11, 0)])
+        ev = api.tank_events(pts)
+        self.assertEqual([(e["end"], e["first_empty"]) for e in ev], [(epoch(1, 10, 2), None), (epoch(1, 10, 41), None)])
+
+    def test_ongoing_alert_has_no_end(self):
+        pts = minutes(1, [("NONE", 10, 0, 10, 5), ("", 10, 6, 10, 6), ("TNKP", 10, 7, 10, 9)])
+        self.assertIsNone(api.tank_events(pts)[-1]["end"])
+
+    def test_add_phone_event_stores_and_merges(self):
+        self.dash.write_text(json.dumps([{"ts": "2026-12-01T10:00:00+00:00", "type": "refill"}]))
+        stored = api.add_phone_event(json.dumps({"t": self.now - 60, "type": "tank_checked"}).encode())
+        self.assertEqual(stored, {"t": self.now - 60, "type": "tank_checked"})
+        events = api.build_events_payload()["events"]
+        self.assertEqual(events, [{"t": epoch(1, 10, 0), "type": "refill"}, {"t": self.now - 60, "type": "tank_checked"}])
+
+    def test_add_phone_event_rejects(self):
+        bad = [b"nope", json.dumps({"t": self.now, "type": "cooking"}).encode(),
+               json.dumps({"t": self.now + 3600, "type": "refill"}).encode(),
+               json.dumps({"t": self.now - 8 * 86400, "type": "refill"}).encode(),
+               json.dumps({"t": self.now, "type": "refill", "pad": "x" * 2000}).encode(),
+               json.dumps({"t": "soon", "type": "refill"}).encode(), b"[1]"]
+        for body in bad:
+            with self.assertRaises(ValueError, msg=body[:40]):
+                api.add_phone_event(body)
+        self.assertFalse(self.phone.exists())
+
+    def test_phone_events_capped(self):
+        for i in range(505):
+            api.add_phone_event(json.dumps({"t": self.now - 600 + i, "type": "refill"}).encode())
+        kept = json.loads(self.phone.read_text())
+        self.assertEqual(len(kept), 500)
+        self.assertEqual(api.build_events_payload()["events"][0]["t"], self.now - 595)
+
+
+class TankQuestionTest(unittest.TestCase):
+    """notify.rule_tank_question: rows are notify-style dicts, one per minute."""
+
+    def rows(self, spans):
+        return [{"ts": datetime.fromtimestamp(t, timezone.utc), "wacd": c} for t, c in minutes(1, spans)]
+
+    OUT = [("TNKP", 10, 0, 10, 2), ("NONE", 10, 3, 10, 59)]
+
+    def ask(self, spans, now, answers=(), state=None):
+        rows = [r for r in self.rows(spans) if r["ts"] <= now]
+        return notify.rule_tank_question(rows, now, {}, {} if state is None else state, list(answers))
+
+    def at(self, h, m, day=1):
+        return datetime(2026, 12, day, h, m, tzinfo=timezone.utc)
+
+    def test_tank_question_fires_once(self):
+        state = {}
+        res = self.ask(self.OUT, self.at(10, 9), state=state)
+        self.assertTrue(res["firing"])
+        self.assertEqual(res["click"], "noxoairlog://state")
+        res["on_sent"]()
+        self.assertFalse(self.ask(self.OUT, self.at(10, 12), state=state)["firing"])
+
+    def test_tank_question_waits_5_min(self):
+        self.assertFalse(self.ask(self.OUT, self.at(10, 6))["firing"])
+
+    def test_tank_question_not_after_answer(self):
+        self.assertFalse(self.ask(self.OUT, self.at(10, 9), answers=[epoch(1, 10, 3)])["firing"])
+
+    def test_tank_question_not_after_empty(self):
+        self.assertFalse(self.ask([("TNKE", 10, 0, 10, 2), ("NONE", 10, 3, 10, 59)], self.at(10, 9))["firing"])
+
+    def test_tank_question_expires(self):
+        rows = self.rows(self.OUT)
+        res = notify.rule_tank_question(rows, self.at(11, 4, day=2), {}, {}, [])
+        self.assertFalse(res["firing"])
+
+    def test_tank_question_held_in_quiet_hours(self):
+        res = self.ask(self.OUT, self.at(10, 9))
+        cfg = {"enabled": {"tank_question": True}, "quiet_hours": [0, 24]}
+        sent = []
+        with tempfile.TemporaryDirectory() as d, \
+                mock.patch.object(notify, "STATE_FILE", Path(d) / "state.json"), \
+                mock.patch.object(notify, "evaluate", return_value=[("tank_question", res)]), \
+                mock.patch.object(notify, "send", side_effect=lambda *a: sent.append(a)):
+            notify.run_once(cfg)
+            self.assertEqual(sent, [])
+            cfg["quiet_hours"] = [0, 0]
+            notify.run_once(cfg)
+        self.assertEqual(len(sent), 1)
+        self.assertEqual(sent[0][-1], "noxoairlog://state")
 if __name__ == "__main__":
     unittest.main()

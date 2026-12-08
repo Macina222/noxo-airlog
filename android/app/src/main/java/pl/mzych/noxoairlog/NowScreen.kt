@@ -86,7 +86,11 @@ import kotlinx.coroutines.withContext
 import pl.mzych.noxoairlog.data.AppSettings
 import pl.mzych.noxoairlog.data.HistoryStore
 import pl.mzych.noxoairlog.data.Maintenance
+import pl.mzych.noxoairlog.data.TankEvent
 import pl.mzych.noxoairlog.data.TankNotes
+import pl.mzych.noxoairlog.data.CollectorTooOld
+import pl.mzych.noxoairlog.data.nextTankQuestion
+import pl.mzych.noxoairlog.data.postTankAnswer
 import pl.mzych.noxoairlog.data.fetchTankNotes
 import pl.mzych.noxoairlog.data.predictMaintenance
 import java.time.LocalDate
@@ -114,6 +118,9 @@ class NowModel(private val context: Context) {
     /** Filter / water / deep-clean predictions from the local history; null until the first sync. */
     var maintenance by mutableStateOf<Maintenance?>(null)
         private set
+    /** Tank taken out and put back: State asks "Water tank filled?" about it; null = nothing to ask. */
+    var tankQuestion by mutableStateOf<TankEvent?>(null)
+        private set
     /** Today's stats so far (Quick Tiles "Good today" / "Above limits"); null until the first sync. */
     var today by mutableStateOf<DayStats?>(null)
         private set
@@ -135,6 +142,23 @@ class NowModel(private val context: Context) {
         private set
 
     fun retry() { error = null; retryCount++ }
+
+    /** Stores the answer on the collector, then refreshes. Returns the problem to show, or null when stored. */
+    suspend fun answerTank(filled: Boolean): String? {
+        val end = tankQuestion?.end ?: return null
+        try {
+            postTankAnswer(end, filled)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: CollectorTooOld) {
+            return "Update the collector to answer: copy the new collector files to it (setup guide)."
+        } catch (e: Exception) {
+            return "Couldn't reach the collector — try again."
+        }
+        tankQuestion = null
+        retry()
+        return null
+    }
 
     /** Pull-to-refresh: restart the loop, so it fetches everything right now. */
     fun refresh() {
@@ -171,8 +195,12 @@ class NowModel(private val context: Context) {
                 val rows = HistoryStore.readings(context)
                 severity = withContext(Dispatchers.Default) { severitySeries(rows) }
                 historyVersion++
-                val notes = runCatching { fetchTankNotes() }.getOrDefault(TankNotes())
-                maintenance = withContext(Dispatchers.Default) { predictMaintenance(rows, notes) }
+                val notes = runCatching { fetchTankNotes() }.onFailure { if (it is CancellationException) throw it }.getOrNull()
+                maintenance = withContext(Dispatchers.Default) { predictMaintenance(rows, notes ?: TankNotes()) }
+                // Demo: nothing to answer to. Collector unreachable: keep the question as it was.
+                tankQuestion = if (AppSettings.demoMode) null else withContext(Dispatchers.Default) {
+                    nextTankQuestion(tankQuestion, rows, notes, System.currentTimeMillis() / 1000)
+                }
                 today = withContext(Dispatchers.Default) {
                     buildDailyReport(rows, LocalDate.now(REPORT_ZONE), AppSettings.thresholds).current
                 }

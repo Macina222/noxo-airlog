@@ -16,12 +16,19 @@ import kotlin.math.min
  * run on the app's local history (HistoryStore), so the State tab shows the same numbers as the
  * dashboard. If you change the rules on one side, change the other too.
  *
- * The "Refilled water tank" / "Water tank ran empty" notes typed in the dashboard reach the app
- * through the collector's /api/events (the dashboard pushes them over SSH when they change).
+ * The "Refilled water tank" / "Water tank ran empty" notes typed in the dashboard and the answers to
+ * the app's "Water tank filled?" question reach the app through the collector's /api/events.
+ *
+ * The water tank is ahead of app.py (unmaintained): flickering alerts are one tank event
+ * (TankEvents.kt) and "No, just checking" answers (tank_checked) cancel that event's refill.
  */
 
-/** Desktop notes that matter here, as epoch seconds. */
-data class TankNotes(val refills: List<Long> = emptyList(), val empties: List<Long> = emptyList())
+/** Notes that matter here, as epoch seconds. [checks] = "No, just checking" answers. */
+data class TankNotes(
+    val refills: List<Long> = emptyList(),
+    val empties: List<Long> = emptyList(),
+    val checks: List<Long> = emptyList(),
+)
 
 /** What one maintenance card shows. Same fields as the dashboard's card. */
 data class MaintenanceInfo(
@@ -299,21 +306,12 @@ private fun predictWaterTank(rows: List<Reading>, notes: TankNotes): Maintenance
     val hasWacd = lastWacd.isNotEmpty()
     val isEmpty = hasWacd && lastWacd != "NONE"
 
-    // Refill = an alert clearing (TNKE empty or TNKP tank out → NONE).
-    // Empty  = start of a real "tank empty" (taking the tank out to top it up doesn't count).
-    val valid = rows.indices.filter { rows[it].wacd.isNotBlank() }
-    val autoRefills = mutableListOf<Long>()   // timestamps (epoch s)
-    val autoEmpties = mutableListOf<Long>()
-    for (k in valid.indices) {
-        val code = rows[valid[k]].wacd
-        val prev = if (k > 0) rows[valid[k - 1]].wacd else null
-        val alert = code != "NONE"
-        val prevAlert = prev != null && prev != "NONE"
-        if (!alert && prevAlert) autoRefills += rows[valid[k]].t
-        val emptyCode = alert && code != "TNKP"
-        val prevEmptyCode = prevAlert && prev != "TNKP"
-        if (emptyCode && !prevEmptyCode) autoEmpties += rows[valid[k]].t
-    }
+    // Refill = the end of a tank event (alerts cleared), unless answered "No, just checking".
+    // Empty  = the first "tank empty" of an event (taking the tank out to top it up doesn't count).
+    val events = tankEvents(rows)
+    val autoRefills = events.mapNotNull { it.end }   // timestamps (epoch s)
+        .filter { r -> notes.checks.none { kotlin.math.abs(it - r) <= TANK_MERGE_S } }
+    val autoEmpties = events.mapNotNull { it.firstEmpty }
 
     // Notes fill in what the sensor missed; a note within 30 min of a known event is the same event.
     fun merge(auto: List<Long>, manual: List<Long>): List<Long> {
