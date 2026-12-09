@@ -50,6 +50,6 @@ android/.cxx/
 
 .superpowers/
 android/app/release/
-CLAUDE.md
-android/ROADMAP.md
-docs/superpowers/
+# CSVs the repo needs: demo-mode assets and the sample data
+!android/app/src/main/assets/demo/readings.csv
+!data/env.csv
