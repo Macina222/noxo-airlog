@@ -1,5 +1,6 @@
 package pl.mzych.noxoairlog
 
+import pl.mzych.noxo.design.*
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement

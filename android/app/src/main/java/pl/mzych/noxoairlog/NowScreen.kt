@@ -1,5 +1,6 @@
 package pl.mzych.noxoairlog
 
+import pl.mzych.noxo.design.*
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
@@ -350,11 +351,6 @@ private fun NowContent(
     }
 }
 
-@Composable
-internal fun SectionTitle(text: String) {
-    Text(text, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 10.dp, start = 4.dp))
-}
-
 /** Hero card: overall air quality in its tier colour (neutral + loading indicator while waiting). */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -563,11 +559,8 @@ private fun Pill(
 
 /** Small ▾ that turns over when the card is open. */
 @Composable
-internal fun ExpandArrow(expanded: Boolean, tint: Color = MaterialTheme.colorScheme.onSurfaceVariant) {
-    val turn by animateFloatAsState(if (expanded) 180f else 0f, MaterialTheme.motionScheme.defaultSpatialSpec(), label = "arrow")
-    Icon(Icons.Rounded.ExpandMore, contentDescription = if (expanded) "Show less" else "Show more", tint = tint,
-        modifier = Modifier.padding(start = 4.dp).size(20.dp).rotate(turn))
-}
+internal fun ExpandArrow(expanded: Boolean, tint: Color = MaterialTheme.colorScheme.onSurfaceVariant) =
+    ExpandIndicator(expanded, if (expanded) "Show less" else "Show more", tint)
 
 /** Small tinted icon bubble + label. */
 @Composable
@@ -592,29 +585,6 @@ private fun ValueLine(valueText: String, unit: String, loading: Boolean) {
         Text(" $unit", style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 3.dp))
     }
-}
-
-/** A grey placeholder block with a soft highlight sweeping across it ("skeleton" loading). */
-@Composable
-internal fun ShimmerBox(modifier: Modifier = Modifier, shape: Shape = RoundedCornerShape(8.dp)) {
-    val base = MaterialTheme.colorScheme.surfaceContainerHighest
-    val highlight = MaterialTheme.colorScheme.surfaceBright
-    val sweep by rememberInfiniteTransition(label = "shimmer").animateFloat(
-        initialValue = -300f,
-        targetValue = 900f,
-        animationSpec = infiniteRepeatable(tween(1200, easing = LinearEasing), RepeatMode.Restart),
-        label = "shimmerX",
-    )
-    Box(
-        modifier.background(
-            Brush.linearGradient(
-                colors = listOf(base, highlight, base),
-                start = Offset(sweep, 0f),
-                end = Offset(sweep + 300f, 0f),
-            ),
-            shape,
-        )
-    )
 }
 
 /** Smallest y-range a sparkline shows, per sensor (same idea as the dashboard's min_spans). */

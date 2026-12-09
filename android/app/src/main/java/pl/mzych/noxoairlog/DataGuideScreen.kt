@@ -1,5 +1,6 @@
 package pl.mzych.noxoairlog
 
+import pl.mzych.noxo.design.*
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandVertically

@@ -1,5 +1,9 @@
-package pl.mzych.noxoairlog
+package pl.mzych.noxo.design
 
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Text
+import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
@@ -23,7 +27,7 @@ data class DonutSlice(val value: Double, val color: Color)
 /**
  * Ring chart ("pie chart with a hole"). Slices start at 12 o'clock and go clockwise, with small gaps
  * and round ends; the ring sweeps in with the theme's spring when it first appears.
- * [center] is drawn in the hole (e.g. the main percentage).
+ * [center] is drawn in the hole (e.g. the main percentage). Use for shares of a whole (2–6 slices).
  */
 @Composable
 fun Donut(
@@ -34,7 +38,9 @@ fun Donut(
     center: @Composable () -> Unit = {},
 ) {
     val track = MaterialTheme.colorScheme.surfaceContainerHighest
-    val reveal = remember { Animatable(0f) }
+    // Previews don't run LaunchedEffect: start fully drawn there.
+    val inspection = LocalInspectionMode.current
+    val reveal = remember { Animatable(if (inspection) 1f else 0f) }
     val spec = MaterialTheme.motionScheme.slowSpatialSpec<Float>()
     LaunchedEffect(Unit) { reveal.animateTo(1f, spec) }
 
@@ -76,4 +82,13 @@ fun Donut(
         }
         center()
     }
+}
+
+@NoxoPreviews
+@Composable
+private fun DonutPreview() = NoxoPreview {
+    Donut(
+        slices = listOf(DonutSlice(70.0, Color(0xFF22C55E)), DonutSlice(20.0, Color(0xFFEAB308)), DonutSlice(10.0, Color(0xFFEF4444))),
+        modifier = Modifier.size(120.dp),
+    ) { Text("70%", style = MaterialTheme.typography.titleLarge) }
 }

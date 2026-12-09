@@ -2,6 +2,12 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
+## Noxo design
+
+@docs/NOXO-DESIGN.md
+
+This repo is the **SOURCE OF TRUTH** for the `pl.mzych.noxo.design` package. Finish every change to that package with a reminder that the other repos must be synced (procedure in NOXO-DESIGN.md section 7, "Synchronizacja").
+
 ## Overview
 
 **Noxo AirLog** (formerly Dyson Extended; Android package `pl.mzych.noxoairlog`, GitHub repo `noxo-airlog`): an Android app for a Dyson PH2 purifier (Purifier Humidify+Cool Formaldehyde). Never use "Dyson" in the product name; descriptions may say it works with Dyson purifiers. The parts run on different machines and share no code:

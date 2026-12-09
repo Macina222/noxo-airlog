@@ -1,4 +1,4 @@
-package pl.mzych.noxoairlog.ui.theme
+package pl.mzych.noxo.design
 
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Typography
@@ -7,7 +7,7 @@ import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
-import pl.mzych.noxoairlog.R
+import pl.mzych.noxoairlog.R // the only app-specific line: fix this import when syncing (NOXO-DESIGN.md section 7)
 
 /**
  * Google Sans Flex: the typeface of Material 3 Expressive (open-source, OFL licence).

@@ -1,5 +1,6 @@
 package pl.mzych.noxoairlog
 
+import pl.mzych.noxo.design.*
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandVertically
@@ -142,7 +143,7 @@ fun SettingsScreen(
     var page by rememberSaveable { mutableStateOf(SettingsPage.SETTINGS) }
     Surface(modifier.fillMaxSize()) {
         Column(Modifier.safeDrawingPadding()) {
-            if (AppSettings.demoMode) DemoBanner(onExitDemo)
+            if (AppSettings.demoMode) AirLogDemoBanner(onExitDemo)
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
                 IconButton(onClick = onBack) {
                     Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
