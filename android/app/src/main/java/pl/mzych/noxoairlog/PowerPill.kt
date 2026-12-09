@@ -1,6 +1,5 @@
 package pl.mzych.noxoairlog
 
-import pl.mzych.noxo.design.*
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut

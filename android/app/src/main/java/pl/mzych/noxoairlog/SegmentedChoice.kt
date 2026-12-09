@@ -1,6 +1,5 @@
-package pl.mzych.noxo.design
+package pl.mzych.noxoairlog
 
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -11,10 +10,7 @@ import androidx.compose.material3.ToggleButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 
-/**
- * Expressive connected button group: one option of [options] is selected, e.g. 6 h | 24 h | 3 d | 7 d.
- * Use for 2–5 short, mutually exclusive options (time range, view mode).
- */
+/** Expressive connected button group: one option of [options] is selected, e.g. 6 h | 24 h | 3 d | 7 d. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun <T> SegmentedChoice(
@@ -41,10 +37,4 @@ fun <T> SegmentedChoice(
             ) { Text(label(option)) }
         }
     }
-}
-
-@NoxoPreviews
-@Composable
-private fun SegmentedChoicePreview() = NoxoPreview {
-    SegmentedChoice(options = listOf("6 h", "24 h", "3 d", "7 d"), selected = "24 h", label = { it }, onSelect = {})
 }

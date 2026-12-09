@@ -1,10 +1,5 @@
-package pl.mzych.noxo.design
+package pl.mzych.noxoairlog
 
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
@@ -22,6 +17,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Air
+import androidx.compose.material.icons.rounded.Assessment
+import androidx.compose.material.icons.rounded.ShowChart
+import androidx.compose.material.icons.rounded.Cloud
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Icon
@@ -37,27 +38,30 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 
-/** Empty space at the end of each screen's scrolling column: room for the floating pill + system bar. */
+// The tabs of the app: label + icon.
+enum class AppTab(val label: String, val icon: ImageVector) {
+    NOW("Now", Icons.Rounded.Air),
+    OUTSIDE("Outside", Icons.Rounded.Cloud),   // icon replaced by the current weather once the forecast loads
+    STATE("State", Icons.Rounded.Tune),
+    CHARTS("Charts", Icons.Rounded.ShowChart),
+    REPORTS("Reports", Icons.Rounded.Assessment),
+}
+
+/** Empty space at the end of each tab's scrolling column: room for the floating pill + system bar. */
 @Composable
 fun BottomBarSpacer() {
     Spacer(Modifier.navigationBarsPadding().height(84.dp))
 }
 
-/**
- * Floating pill-shaped bottom navigation: the active item is a filled pill with icon + label,
- * the others show only their icon. Size and colour changes are animated.
- * Use with [BottomBarSpacer] at the end of each scrolling screen.
- * [alert] returns the accessibility text for a red "!" badge on the item, or null for no badge.
- */
+// Floating pill-shaped bar: the active tab is a filled pill with icon + label,
+// the others show only their icon. Size and colour changes are animated.
 @Composable
-fun <T> PillNavBar(
-    items: List<T>,
-    selected: T,
-    onSelect: (T) -> Unit,
-    label: (T) -> String,
-    icon: (T) -> ImageVector,
+fun PillNavBar(
+    selected: AppTab,
+    onSelect: (AppTab) -> Unit,
     modifier: Modifier = Modifier,
-    alert: (T) -> String? = { null },
+    iconFor: (AppTab) -> ImageVector = { it.icon },
+    alertOn: (AppTab) -> Boolean = { false },   // red "!" badge on the tab's icon
 ) {
     Surface(
         modifier = modifier,
@@ -70,15 +74,15 @@ fun <T> PillNavBar(
             horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            items.forEach { item ->
-                PillNavItem(label = label(item), icon = icon(item), selected = item == selected, alert = alert(item), onClick = { onSelect(item) })
+            AppTab.entries.forEach { tab ->
+                PillNavItem(tab = tab, icon = iconFor(tab), selected = tab == selected, alert = alertOn(tab), onClick = { onSelect(tab) })
             }
         }
     }
 }
 
 @Composable
-private fun PillNavItem(label: String, icon: ImageVector, selected: Boolean, alert: String?, onClick: () -> Unit) {
+private fun PillNavItem(tab: AppTab, icon: ImageVector, selected: Boolean, alert: Boolean, onClick: () -> Unit) {
     val motion = MaterialTheme.motionScheme
     val background by animateColorAsState(
         targetValue = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
@@ -99,10 +103,10 @@ private fun PillNavItem(label: String, icon: ImageVector, selected: Boolean, ale
             .padding(horizontal = 18.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // Cross-fades when the icon changes (e.g. a live weather icon).
-        BadgedBox(badge = { if (alert != null) Badge { Text("!") } }) {
-            Crossfade(targetState = icon, animationSpec = motion.defaultEffectsSpec(), label = "item icon") {
-                Icon(imageVector = it, contentDescription = alert ?: label, tint = content)
+        // Cross-fades when the icon changes (e.g. the Outside tab's weather).
+        BadgedBox(badge = { if (alert) Badge { Text("!") } }) {
+            Crossfade(targetState = icon, animationSpec = motion.defaultEffectsSpec(), label = "tab icon") {
+                Icon(imageVector = it, contentDescription = if (alert) "${tab.label}, needs attention" else tab.label, tint = content)
             }
         }
         AnimatedVisibility(
@@ -111,25 +115,11 @@ private fun PillNavItem(label: String, icon: ImageVector, selected: Boolean, ale
             exit = fadeOut(motion.fastEffectsSpec()) + shrinkHorizontally(motion.fastSpatialSpec()),
         ) {
             Text(
-                text = label,
+                text = tab.label,
                 color = content,
                 style = MaterialTheme.typography.labelLarge,
                 modifier = Modifier.padding(start = 8.dp),
             )
         }
     }
-}
-
-@NoxoPreviews
-@Composable
-private fun PillNavBarPreview() = NoxoPreview {
-    val icons = mapOf("Home" to Icons.Rounded.Home, "Info" to Icons.Rounded.Info, "Settings" to Icons.Rounded.Settings)
-    PillNavBar(
-        items = icons.keys.toList(),
-        selected = "Home",
-        onSelect = {},
-        label = { it },
-        icon = { icons.getValue(it) },
-        alert = { if (it == "Info") "Info, needs attention" else null },
-    )
 }

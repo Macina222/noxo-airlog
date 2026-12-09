@@ -1,13 +1,5 @@
-package pl.mzych.noxo.design
+package pl.mzych.noxoairlog
 
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Text
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -45,12 +37,4 @@ fun RefreshBox(
         },
         content = content,
     )
-}
-
-@NoxoPreviews
-@Composable
-private fun RefreshBoxPreview() = NoxoPreview {
-    RefreshBox(isRefreshing = true, onRefresh = {}, modifier = Modifier.fillMaxWidth().height(120.dp)) {
-        Column(Modifier.verticalScroll(rememberScrollState())) { Text("Scrollable content") }
-    }
 }

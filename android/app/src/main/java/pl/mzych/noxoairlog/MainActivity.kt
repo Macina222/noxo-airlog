@@ -1,6 +1,5 @@
 package pl.mzych.noxoairlog
 
-import pl.mzych.noxo.design.*
 import pl.mzych.noxoairlog.data.TileTarget
 import android.content.Intent
 import android.os.Bundle
@@ -47,6 +46,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import android.graphics.Color
 import androidx.activity.SystemBarStyle
@@ -58,6 +58,7 @@ import pl.mzych.noxoairlog.data.guideSteps
 import pl.mzych.noxoairlog.data.showWelcome
 import pl.mzych.noxoairlog.data.StepId
 import pl.mzych.noxoairlog.data.ThemeMode
+import pl.mzych.noxoairlog.ui.theme.NoxoAirLogTheme
 import pl.mzych.noxoairlog.data.quickLook
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -99,7 +100,7 @@ class MainActivity : ComponentActivity() {
                 val style = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { dark }
                 enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
             }
-            NoxoTheme(darkTheme = dark) {
+            NoxoAirLogTheme(darkTheme = dark) {
                 DysonApp(linkedTab, onLinkOpened = { linkedTab = null })
             }
         }
@@ -415,7 +416,7 @@ private fun MainTabs(
         },
     ) { innerPadding ->
         Column(Modifier.fillMaxSize().padding(top = innerPadding.calculateTopPadding())) {
-        if (AppSettings.demoMode) AirLogDemoBanner(onExitDemo)
+        if (AppSettings.demoMode) DemoBanner(onExitDemo)
         Box(Modifier.fillMaxSize()) {
             HorizontalPager(
                 state = pager,
@@ -452,20 +453,15 @@ private fun MainTabs(
                 }
             }
             PillNavBar(
-                items = AppTab.entries,
                 // Follows the finger: switches as soon as the swipe passes half a page.
                 selected = AppTab.entries[pager.currentPage],
-                label = { it.label },
                 // Outside shows the weather right now (first forecast hour); a cloud until it has loaded.
-                icon = { tab ->
+                iconFor = { tab ->
                     val hour = tipsModel.forecast.firstOrNull()
                     if (tab == AppTab.OUTSIDE && hour?.weatherCode != null) weatherIcon(hour.weatherCode, hour.gustKmh, hour.isDay) else tab.icon
                 },
                 // State gets a "!" when something stops the purifier working properly (empty tank, used-up filter…).
-                alert = { tab ->
-                    val on = tab == AppTab.STATE && AppSettings.collectorSet && quickLook(nowModel.data, nowModel.maintenance).any { it.hard }
-                    if (on) "${tab.label}, needs attention" else null
-                },
+                alertOn = { tab -> tab == AppTab.STATE && AppSettings.collectorSet && quickLook(nowModel.data, nowModel.maintenance).any { it.hard } },
                 onSelect = { tab ->
                     scope.launch {
                         if (tab.ordinal == pager.currentPage) scrolls[tab.ordinal].animateScrollTo(0)
@@ -487,4 +483,21 @@ private suspend fun PagerState.slideTo(page: Int, spec: AnimationSpec<Float>) {
     val from = currentPage
     if (abs(page - from) > 1) scrollToPage(if (page > from) page - 1 else page + 1)
     animateScrollToPage(page, animationSpec = spec)
+}
+
+// Simple screen with a title and one line of text, used until the real screens exist.
+@Composable
+fun PlaceholderScreen(title: String, description: String, modifier: Modifier = Modifier) {
+    Column(modifier = modifier.padding(16.dp)) {
+        Text(text = title, style = MaterialTheme.typography.headlineMedium)
+        Text(text = description, style = MaterialTheme.typography.bodyLarge)
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+fun GreetingPreview() {
+    NoxoAirLogTheme {
+        DysonApp()
+    }
 }

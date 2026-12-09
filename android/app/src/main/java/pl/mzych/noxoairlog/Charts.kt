@@ -1,9 +1,5 @@
-package pl.mzych.noxo.design
+package pl.mzych.noxoairlog
 
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.padding
-import androidx.compose.ui.platform.LocalInspectionMode
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -36,7 +32,6 @@ import androidx.compose.ui.unit.dp
  * Expressive sparkline: thick rounded line, soft gradient fill, a dot on the latest value and an
  * optional dashed guide line (e.g. the "Good" limit) when it sits within view.
  * The line "draws itself" with the theme's spring motion when it first appears.
- * Use for a small trend inside a card; give it a series colour that is not the brand violet (rule 9).
  */
 @Composable
 fun Sparkline(
@@ -50,10 +45,8 @@ fun Sparkline(
     if (points.size < 2) return
 
     val surface = MaterialTheme.colorScheme.surfaceContainer
-    val inspection = LocalInspectionMode.current
     val guideColor = MaterialTheme.colorScheme.outline
-    // Previews don't run LaunchedEffect: start fully drawn there.
-    val reveal = remember { Animatable(if (inspection) 1f else 0f) }
+    val reveal = remember { Animatable(0f) }
     val spec = MaterialTheme.motionScheme.slowSpatialSpec<Float>()
     LaunchedEffect(Unit) { reveal.animateTo(1f, spec) }
 
@@ -115,8 +108,7 @@ fun Sparkline(
 
 /**
  * Comfort range bar (temperature / humidity): a rounded track on [scale], the comfort zone
- * highlighted, and a marker at the current value. Use when "is the value inside its range?" matters
- * more than the exact number.
+ * highlighted, and a marker at the current value.
  */
 @Composable
 fun ComfortBar(
@@ -152,20 +144,5 @@ fun ComfortBar(
                 Box(Modifier.size(14.dp).background(markerColor, CircleShape))
             }
         }
-    }
-}
-
-@NoxoPreviews
-@Composable
-private fun ChartsPreview() = NoxoPreview {
-    Column(Modifier.fillMaxWidth()) {
-        Sparkline(
-            values = listOf(12.0, 14.0, 13.0, null, 18.0, 25.0, 21.0, 16.0, 15.0, 17.0),
-            color = Color(0xFF0EA5E9),
-            guide = 20.0,
-            modifier = Modifier.fillMaxWidth().height(56.dp),
-        )
-        ComfortBar(value = 23.5, comfort = 20.0..24.0, scale = 15.0..30.0, markerColor = Color(0xFF22C55E),
-            modifier = Modifier.padding(top = 16.dp))
     }
 }

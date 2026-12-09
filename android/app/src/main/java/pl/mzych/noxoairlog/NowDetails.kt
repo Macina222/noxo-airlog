@@ -1,6 +1,5 @@
 package pl.mzych.noxoairlog
 
-import pl.mzych.noxo.design.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -84,6 +83,15 @@ private fun fmt(key: String, v: Double): String = when (key) {
     "hcho" -> "%.3f".format(v)
     "voc", "nox" -> "%.1f".format(v)
     else -> "%.0f".format(v)
+}
+
+/** One explanation row: small icon + text. */
+@Composable
+internal fun DetailRow(icon: ImageVector, text: String, tint: Color = MaterialTheme.colorScheme.primary) {
+    Row(verticalAlignment = Alignment.Top, modifier = Modifier.padding(top = 8.dp)) {
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.padding(top = 2.dp).size(18.dp))
+        Text(text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(start = 10.dp))
+    }
 }
 
 /**
