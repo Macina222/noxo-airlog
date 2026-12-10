@@ -275,6 +275,14 @@ Do zrobienia przed tym terminem:
    prysznic, zwierzęta, inne). Notatka na collector (`PHONE_EVENT_TYPES`), ostatnia wysłana wygrywa. Bez demo
    i skoków starszych niż 7 dni.
 
+### Wersja 1.2 — aktualizacja collectora (zapisane 11 grudnia 2026)
+1. **Pop-up, gdy APK wymaga nowszego collectora**: poinformować użytkownika i zaproponować instrukcję aktualizacji.
+   Dziś jest tylko wyjątek `CollectorTooOld` przy 404/405/501 (`data/DysonApi.kt`); potrzebny numer wersji z collectora,
+   np. w `/api/now`.
+2. **Może: aktualizacja collectora z poziomu aplikacji** (pobranie i wysłanie nowych plików, jak `deploy.sh`).
+   Do rozważenia po punkcie 1: SSH w aplikacji to klucze i nowa zależność, a endpoint przyjmujący nowy kod to ryzyko
+   bezpieczeństwa. Prostsze: jedna komenda do skopiowania i wklejenia w Termuxie.
+
 ### Warto, ale MVP przetrwa bez tego
 - Zakładka Outside poza Polską: GIOŚ działa tylko w Polsce → za granicą jakość powietrza z samego Open-Meteo;
   na start wystarczy uczciwy komunikat.
