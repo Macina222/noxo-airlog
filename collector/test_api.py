@@ -165,8 +165,12 @@ class EventsTest(unittest.TestCase):
         events = api.build_events_payload()["events"]
         self.assertEqual(events, [{"t": epoch(1, 10, 0), "type": "refill"}, {"t": self.now - 60, "type": "tank_checked"}])
 
+    def test_add_phone_event_spike_cause(self):
+        stored = api.add_phone_event(json.dumps({"t": self.now - 60, "type": "smoking"}).encode())
+        self.assertEqual(stored, {"t": self.now - 60, "type": "smoking"})
+
     def test_add_phone_event_rejects(self):
-        bad = [b"nope", json.dumps({"t": self.now, "type": "cooking"}).encode(),
+        bad = [b"nope", json.dumps({"t": self.now, "type": "dance"}).encode(),
                json.dumps({"t": self.now + 3600, "type": "refill"}).encode(),
                json.dumps({"t": self.now - 8 * 86400, "type": "refill"}).encode(),
                json.dumps({"t": self.now, "type": "refill", "pad": "x" * 2000}).encode(),

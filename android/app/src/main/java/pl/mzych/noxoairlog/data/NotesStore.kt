@@ -9,7 +9,7 @@ import org.json.JSONObject
 import java.io.File
 
 /**
- * The dashboard's notes, kept on the phone (filesDir/user_notes.json) so the spike causes still say
+ * The notes from /api/events (dashboard + phone), kept on the phone (filesDir/user_notes.json) so the spike causes still say
  * "You noted …" when the collector can't be reached after a restart.
  */
 object NotesStore {
@@ -27,6 +27,13 @@ object NotesStore {
         } catch (e: Exception) {
             return cached(context)
         }
+        save(context, notes)
+        return notes
+    }
+
+    /** Replaces the saved copy (after a note sent from the phone); demo notes are never saved. */
+    suspend fun save(context: Context, notes: List<UserNote>) {
+        if (AppSettings.demoMode) return
         withContext(Dispatchers.IO) {
             val arr = JSONArray()
             notes.forEach { arr.put(JSONObject().put("t", it.t).put("type", it.type)) }
@@ -35,7 +42,6 @@ object NotesStore {
             tmp.writeText(arr.toString())
             tmp.renameTo(f)
         }
-        return notes
     }
 
     /** The saved copy; missing or unreadable → no notes. */

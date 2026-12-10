@@ -108,8 +108,12 @@ suspend fun fetchTankNotes(): TankNotes = withContext(Dispatchers.IO) {
 class CollectorTooOld : Exception("The collector needs updating")
 
 /** Answer to "Water tank filled?" for the tank event that ended at [t] (epoch s), stored on the collector. */
-suspend fun postTankAnswer(t: Long, filled: Boolean, baseUrl: String = AppSettings.collectorUrl) = withContext(Dispatchers.IO) {
-    val body = JSONObject().put("t", t).put("type", if (filled) "refill" else "tank_checked").toString()
+suspend fun postTankAnswer(t: Long, filled: Boolean, baseUrl: String = AppSettings.collectorUrl) =
+    postUserNote(t, if (filled) "refill" else "tank_checked", baseUrl)
+
+/** Stores one note (a tank answer or a spike cause, PHONE_EVENT_TYPES in api.py) at [t] (epoch s) on the collector. */
+suspend fun postUserNote(t: Long, type: String, baseUrl: String = AppSettings.collectorUrl) = withContext(Dispatchers.IO) {
+    val body = JSONObject().put("t", t).put("type", type).toString()
     val connection = URL("$baseUrl/api/events").openConnection() as HttpURLConnection
     connection.connectTimeout = 5_000
     connection.readTimeout = 8_000

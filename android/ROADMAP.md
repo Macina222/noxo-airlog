@@ -258,7 +258,9 @@ Do zrobienia przed tym terminem:
    czasie czytają samą kolumnę czasu: `timeAt`/`between`/`firstAtOrAfter`). Plik na dysku bez zmian (CSV).
    **Dalej (punkt 2):** w pamięci tylko ostatnie ~2 miesiące + kolumny stanu z całości, starsze miesiące z dysku
    na żądanie (wtedy plik podzielony na miesiące, najlepiej binarnie); `ReadingTable` = jeden taki kawałek.
-2. **Rzadsze przeliczanie na Now**: prognozy i raport dnia co ~10 min zamiast co 30 s (bateria).
+2. ✅ **Rzadsze przeliczanie na Now** (10 grudnia 2026): odczyty co 30 s, prognozy, raport dnia i wykres Severity
+   co 10 min (`RECOMPUTE_MS` w `NowScreen.kt`); od razu po pociągnięciu w dół, „Try again”, odpowiedzi o zbiorniku
+   i zmianie progów.
 3. **Własne notatki na telefonie przy skokach** (decyzja użytkownika 4 grudnia 2026): przy każdym skoku w Charts
    przyciski **„Confirm suspicion”** (potwierdzam podejrzaną przyczynę) i **„Something else”** (wybór innej przyczyny
    / własna notatka). To nowa wersja odłożonego 4b: notatki muszą trafić na collector (`POST /api/events`), żeby
@@ -266,7 +268,12 @@ Do zrobienia przed tym terminem:
    ✅ **3a: „Water tank filled?”** (8 grudnia 2026, projekt `docs/superpowers/specs/2026-12-08-tank-refill-question-design.md`):
    po wyjęciu i włożeniu zbiornika karta na State („Yes, new full tank” / „No, just checking”) + push ntfy z collectora
    (dotknięcie otwiera State). Migotanie alarmów = jedno zdarzenie; bez odpowiedzi = dolanie. Gotowy `POST /api/events`
-   (`~/dyson_phone_events.json`). **Dalej: 3b** — przyciski przy skokach na tym samym POST (nowe typy w allowliście).
+   (`~/dyson_phone_events.json`).
+   ✅ **3b: przyciski przy skokach** (10 grudnia 2026, projekt `docs/superpowers/specs/2026-12-10-spike-cause-notes-design.md`):
+   dotknięty skok w Charts → „✓ Confirm” (zgadywana przyczyna) / „Something else” / „Add cause” / „Change”; arkusz
+   „What caused this spike?” z 9 przyczynami z ikonami (gotowanie, sprzątanie, okno, spray, świeczki, papierosy,
+   prysznic, zwierzęta, inne). Notatka na collector (`PHONE_EVENT_TYPES`), ostatnia wysłana wygrywa. Bez demo
+   i skoków starszych niż 7 dni.
 
 ### Warto, ale MVP przetrwa bez tego
 - Zakładka Outside poza Polską: GIOŚ działa tylko w Polsce → za granicą jakość powietrza z samego Open-Meteo;

@@ -78,6 +78,9 @@ import pl.mzych.noxoairlog.data.AppSettings
 import pl.mzych.noxoairlog.data.CausedSpike
 import pl.mzych.noxoairlog.data.NotesStore
 import pl.mzych.noxoairlog.data.UserNote
+import pl.mzych.noxoairlog.data.CollectorTooOld
+import pl.mzych.noxoairlog.data.postUserNote
+import kotlinx.coroutines.CancellationException
 import pl.mzych.noxoairlog.data.spikeTimeline
 import pl.mzych.noxoairlog.data.HistoryStore
 import pl.mzych.noxoairlog.data.Reading
@@ -264,6 +267,21 @@ fun ChartsScreen(modifier: Modifier = Modifier, scroll: ScrollState = rememberSc
                 onSelect = { s ->
                     if (pinned?.event == s.event) pinned = null
                     else { metricKey = s.event.lead.key; pinned = s }
+                },
+                notesEnabled = !AppSettings.demoMode,
+                onNote = { s, type ->
+                    try {
+                        postUserNote(s.event.start, type)
+                        notes = (notes + UserNote(s.event.start, type)).sortedBy { it.t }
+                        NotesStore.save(context, notes)
+                        null
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: CollectorTooOld) {
+                        "Update the collector to add notes: copy the new collector files to it (setup guide)."
+                    } catch (e: Exception) {
+                        "Couldn't reach the collector — try again."
+                    }
                 },
             )
             BottomBarSpacer()

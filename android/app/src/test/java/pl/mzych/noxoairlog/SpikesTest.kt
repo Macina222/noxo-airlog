@@ -17,6 +17,11 @@ import pl.mzych.noxoairlog.data.allEpisodes
 import pl.mzych.noxoairlog.data.findEpisodes
 import pl.mzych.noxoairlog.data.groupSpikes
 import pl.mzych.noxoairlog.data.SPIKE_KEYS
+import pl.mzych.noxoairlog.data.NOTE_CAUSES
+import pl.mzych.noxoairlog.data.SpikeCause
+import pl.mzych.noxoairlog.data.canNote
+import pl.mzych.noxoairlog.data.confirmType
+import pl.mzych.noxoairlog.data.noteLabel
 
 class SpikesTest {
     private val thr = mapOf("pm25" to 15.0, "pm10" to 45.0, "voc" to 4.0, "nox" to 4.0, "hcho" to 0.1)
@@ -116,6 +121,36 @@ class SpikesTest {
         val c = assignCause(event(withVoc = true), acts, emptyList())
         assertEquals(CauseKind.CHEMICAL, c.kind)
         assertEquals("Likely spray / cosmetics / chemicals", c.text)
+    }
+
+    @Test fun laterNoteSameTimeWins() {
+        val c = assignCause(event(), emptyList(), listOf(UserNote(1000, "cooking"), UserNote(1000, "smoking")))
+        assertEquals("smoking", c.noteType)
+        assertEquals("You noted: Smoking", c.text)
+    }
+
+    @Test fun newNoteTypeIsACause() =
+        assertEquals(CauseKind.NOTE, assignCause(event(), emptyList(), listOf(UserNote(1200, "shower"))).kind)
+
+    @Test fun confirmTypeMapping() {
+        assertEquals("spray", SpikeCause(CauseKind.CHEMICAL).confirmType())
+        assertEquals("cooking", SpikeCause(CauseKind.COOKING).confirmType())
+        assertEquals("cleaning", SpikeCause(CauseKind.CLEANING).confirmType())
+        assertEquals("window", SpikeCause(CauseKind.WINDOW).confirmType())
+        assertEquals(null, SpikeCause(CauseKind.UNKNOWN).confirmType())
+        assertEquals(null, SpikeCause(CauseKind.NOTE, "cooking").confirmType())
+    }
+
+    @Test fun noteLabels() {
+        assertEquals("Animals", noteLabel("pets"))
+        assertEquals("Other", noteLabel("xyz"))
+        assertEquals(9, NOTE_CAUSES.size)
+    }
+
+    @Test fun notesAllowedOnlyWithinWeek() {
+        val e = event()   // starts at t = 1000
+        assertTrue(canNote(e, 1000 + 6 * 86400L))
+        assertEquals(false, canNote(e, 1000 + 7 * 86400L))
     }
 
     @Test fun noNotesFallsBack() =

@@ -169,6 +169,7 @@ class NowModel(private val context: Context) {
 
     /** Fetch now, then every 30 s. Old values stay on screen until new ones arrive. */
     suspend fun refreshForever() {
+        var lastRecompute = 0L   // a restart (pull-to-refresh, "Try again", answer) recomputes at once
         while (true) {
             // No collector address yet (new install): nothing to fetch, check again shortly.
             if (!AppSettings.collectorSet) {
@@ -189,7 +190,9 @@ class NowModel(private val context: Context) {
                 error = e.message ?: e.javaClass.simpleName
             }
             // Predictions need the full history: fetch only the new rows, then recompute off the UI thread.
-            runCatching {
+            // Every ~10 min only: scanning the whole history every 30 s costs battery.
+            if (System.currentTimeMillis() - lastRecompute >= RECOMPUTE_MS) runCatching {
+                lastRecompute = System.currentTimeMillis()
                 // Offline: still recompute from the local copy, so "today" moves on after midnight.
                 runCatching { HistoryStore.sync(context) }.onFailure { if (it is CancellationException) throw it }
                 val rows = HistoryStore.readings(context)
@@ -216,11 +219,12 @@ class NowModel(private val context: Context) {
 fun rememberNowModel(): NowModel {
     val context = LocalContext.current.applicationContext
     val model = remember { NowModel(context) }
-    LaunchedEffect(model.retryCount) { model.refreshForever() }
+    LaunchedEffect(model.retryCount, AppSettings.thresholds) { model.refreshForever() }
     return model
 }
 
 private const val REFRESH_MS = 30_000L
+private const val RECOMPUTE_MS = 10 * 60_000L
 private const val HISTORY_HOURS = 6
 
 private val GOOD = Color(0xFF22C55E)

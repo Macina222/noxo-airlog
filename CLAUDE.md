@@ -15,10 +15,6 @@ There is no linter config or packaging. Dependencies are installed by hand (see 
 ## Commands
 
 ```bash
-# Legacy dashboard (desktop); the venv lives at .venv/
-pip install streamlit pandas numpy plotly
-cd legacy && streamlit run app.py    # legacy, unmaintained; serves on :8501; theme from legacy/.streamlit/
-
 # Try it with the sample data
 mkdir -p ~/Dyson && cp data/env.csv ~/Dyson/env.csv
 
@@ -34,8 +30,6 @@ python legacy/diagnose.py [--peer HOST] [--ssh-user u0_a27] [--json]
 Off the phone (Raspberry Pi, Linux/Windows/macOS computer) the collector runs via `collector/run.py`: a stdlib supervisor that keeps `logger.py`, `api.py` and `notify.py` going (restart delays 10/10/30 s, logs in `<data dir>/logs`), and `--install` / `--uninstall` set up autostart (systemd user unit, Windows Task Scheduler, launchd; `--dry-run` prints the steps). The data folder is `$DYSON_DATA_DIR` (set by `run.py --data-dir`, default `~/DysonData`); `logger.py` falls back to `~/storage/shared/DysonData` when `~/storage/shared` exists (Termux), and `api.py`'s `CANDIDATES` list both. On non-Termux devices `read_battery` reads a Linux laptop battery from sysfs or reports "no battery on this collector".
 
 `deploy.sh` copies `logger.py`, `api.py`, `notify.py`, `setup.py` and `start.sh` to the phone, then runs `~/start.sh` there (which restarts all three loops). On the phone, `~/.termux/boot/start-dyson.sh` runs `start.sh` at boot. The old `dyson.sh` boot script was disabled (renamed `.disabled`) because it started a second `logger.py`: two MQTT clients with the same ID keep kicking each other off the purifier.
-
-Optional: `OPENROUTER_API_KEY` (and `OPENROUTER_BASE_URL`) turn on the AI Briefing feature. The key can also be entered in the UI.
 
 ## Releases
 
@@ -66,9 +60,6 @@ The About screen's "Check for updates" (`android/.../data/Updates.kt`) reads Git
 
 - The tier names and colors (`TIERS`) and the per-pollutant cutoffs (`CUTOFFS` in api.py, `DYSON_CUTOFFS` in app.py) — also `DYSON_CUTOFFS` in `android/.../data/Severity.kt` (the Now card's severity chart, port of `severity_score`)
 - The raw→app scaling described above
-- The idle deep-clean codes (`IDLE_CLSC` in api.py, `IDLE_CLSC_CODES` in app.py)
-- The forecast rules: `notify.py` (`STORM_CODE`, `GUST_KMH`, `WET_PROB`, `AIRING_HOURS`, GIOŚ calibration clamp 0.5–2) mirrors `build_outdoor_outlook` / `OUTLOOK_*` in app.py
-- The notification rule keys: `NOTIFY_RULES` + `notify_*` settings in app.py ↔ `DEFAULT_CONFIG["enabled"]` in notify.py
 - The maintenance predictions: `predict_filter_life` / `predict_water_tank` / `predict_deep_clean` in app.py ↔ `android/.../data/Predictions.kt` (line-by-line port, run on the app's local history; it drops duplicate timestamps like `load_data`). `PredictionsParityTest` prints the Kotlin results for an exported rows file (`ROWS_FILE`, optional `NOTES_FILE`) to compare with the dashboard
 - The home-activity detectors (window opened, cleaning / dust, cooking, VOC-only burst): `detect_timeline_events` §2a–2d / `_merge_flag_intervals` in app.py ↔ `android/.../data/Activities.kt` (constants copied one to one). The Android Charts tab uses them to give each spike a suspected cause (`data/Spikes.kt`; the dashboard shows no causes). Spike detection there = `findEpisodes` in `data/MonthlyReport.kt` over all 5 sensors
 - The supported models: `SUPPORTED` in `collector/setup.py` (by MQTT product type, e.g. `358K`) ↔ `SUPPORTED_PURIFIERS` in `data/Onboarding.kt` ↔ the table in `docs/collector-setup.md`. `setup.py --report` (also offered after setting up an unsupported model) writes a redacted `~/dyson_report.json` and prints a link to the `.github/ISSUE_TEMPLATE/new_purifier.yml` form
@@ -77,25 +68,8 @@ The About screen's "Check for updates" (`android/.../data/Updates.kt`) reads Git
 - The demo mode data: `android/app/src/main/assets/demo/` (read by `data/Demo.kt`) is made by `tools/make_demo_data.py` (run with `.venv/bin/python`, from `~/Dyson/env.csv`) through `api.py`'s own `build_rows_payload` / `build_now_payload` / `build_history_payload`. Re-run it after changing those payloads, `SYNC_COLUMNS` or `HistoryStore`'s CSV format; `DemoTest` checks the assets parse
 - The outdoor outlook (Android Outside tab, `TipsScreen.kt`): `build_outdoor_outlook` / `OUTLOOK_*` / `WMO_LABELS` in app.py ↔ `android/.../data/Outlook.kt` (line-by-line port; `notify.py` has a subset). `OutlookParityTest` checks the texts against fixtures generated from app.py by `android/app/src/test/resources/outlook/make_fixtures.py` — re-run it after changing the rules. GIOŚ/Open-Meteo fetching is ported in `data/Outdoor.kt` (GIOŚ responses repeat `@context`; `giosRows` renames those keys first). `IJP_CUTOFFS` ↔ `data/MonthlyReport.kt` (`ijpClassPm25`, used for the Outside tab colours)
 
-api.py serves `/api/now`, `/api/history`, and a mobile HTML status page at `/`. It looks for `env.csv` in the paths listed in `CANDIDATES`. `/api/now` also carries `collector` (phone battery via Termux:API `termux-battery-status`, cached 60 s). Each pollutant has `good_below` (first `CUTOFFS` edge) and `climate` has `temp_comfort_range` (`TEMP_COMFORT`, mirrors the dashboard's default temp comfort) for clients such as the Android app (`android/`), which reads `/api/now`, `/api/history` and `/api/rows` over Tailscale. `/api/events` (the dashboard's notes, pushed by `push_user_events` over SSH to `~/dyson_events.json` whenever they change, so the app's water-tank prediction sees the same refills, merged with the app's answers to "Water tank filled?": `POST /api/events` `{"t", "type": "refill"|"tank_checked"}`, validated by `add_phone_event`, stored in the separate `~/dyson_phone_events.json` because the dashboard overwrites its file whole) and `/api/rows?since=<epoch s>&limit=<≤10000>` returns every reading after `since` as compact arrays (`columns` = `SYNC_COLUMNS`, `rows`, `more`, `next_since`); the app keeps a local copy (`android/.../data/HistoryStore.kt`, `readings.csv` in app storage) and only fetches new rows. If you change `SYNC_COLUMNS`, keep `HistoryStore.rowToReading` in sync. `diagnose.py` checks the `/api/now` payload against the local synced CSV and reports the collector battery.
+api.py serves `/api/now`, `/api/history`, and a mobile HTML status page at `/`. It looks for `env.csv` in the paths listed in `CANDIDATES`. `/api/now` also carries `collector` (phone battery via Termux:API `termux-battery-status`, cached 60 s). Each pollutant has `good_below` (first `CUTOFFS` edge) and `climate` has `temp_comfort_range` (`TEMP_COMFORT`, mirrors the dashboard's default temp comfort) for clients such as the Android app (`android/`), which reads `/api/now`, `/api/history` and `/api/rows` over Tailscale. `/api/events` (the dashboard's notes, pushed by `push_user_events` over SSH to `~/dyson_events.json` whenever they change, so the app's water-tank prediction sees the same refills, merged with the app's answers to "Water tank filled?" and its spike causes (Charts "Confirm" / "Something else"): `POST /api/events` `{"t", "type"}`, type in `PHONE_EVENT_TYPES` (`refill`/`tank_checked` + the 9 causes `cooking cleaning window spray candles smoking shower pets other`, mirrored by `NOTE_CAUSES` in `data/Spikes.kt`), validated by `add_phone_event`, stored in the separate `~/dyson_phone_events.json` because the dashboard overwrites its file whole) and `/api/rows?since=<epoch s>&limit=<≤10000>` returns every reading after `since` as compact arrays (`columns` = `SYNC_COLUMNS`, `rows`, `more`, `next_since`); the app keeps a local copy (`android/.../data/HistoryStore.kt`, `readings.csv` in app storage) and only fetches new rows. If you change `SYNC_COLUMNS`, keep `HistoryStore.rowToReading` in sync. `diagnose.py` checks the `/api/now` payload against the local synced CSV and reports the collector battery.
 
 `collector/notify.py` (stdlib; imports `load_rows`/`read_battery` from `api.py`) sends ntfy push notifications with per-episode hysteresis (`~/notify_state.json`). Its config `~/notify_config.json` is written by the dashboard's Settings → Notifications ("Push to collector" over SSH, since Syncthing is send-only phone → desktop); indoor limits come from the dashboard's alert thresholds. Run `python ~/notify.py --dry-run` on the phone to see what it would send.
 
-## `legacy/app.py` structure (unmaintained)
-
-The file is roughly 3.7k lines, ordered top to bottom as follows:
-
-1. Constants: thresholds, `DYSON_PH2_FLOW_M3H` for the ACH estimate, OpenRouter free-model presets, inline SVG `ICONS`.
-2. HTML/SVG render helpers. Most of the UI is custom HTML pushed through `render_html`, not native Streamlit widgets.
-3. Cached data and network functions:
-   - `load_data` is cached on the file's mtime.
-   - Outdoor data comes from Open-Meteo and the Polish GIOŚ API for coordinates near Warsaw (`OUTDOOR_LAT/LON`), with `st.cache_data` TTLs.
-4. Analytics:
-   - Predictions: `predict_filter_life`, `predict_water_tank` (calibrated from `wacd` NONE→alert→NONE transitions, i.e. `TNKE` episodes), `predict_deep_clean` (from `cltr` plus the misting duty cycle)
-   - `build_quick_summary`
-   - Outdoor outlook: `fetch_outdoor_forecast` (Open-Meteo weather + CAMS PM, next 12 h) → `build_outdoor_outlook` (scales CAMS to the live GIOŚ reading, picks a daytime airing window, emits storm/gust/rain/smog-trend insights against the PM2.5 alert threshold)
-   - Spike/event detection, plus user-noted events (`USER_EVENT_TYPES`, stored in `~/.config/dyson-extended/events.json`, shown as the "My notes" timeline layer). "Refilled water tank" / "Water tank ran empty" notes are merged into `predict_water_tank`'s refill/empty times (ignored within 30 min of a detected transition).
-   - Monthly-report builders (calendar heatmap, routine heatmap, IJP index)
-5. `dashboard()` is an `@st.fragment(run_every=60)`. Above the tabs sits an always-visible header (`app_header_html`: logo from optional `assets/logo.svg`, connection status from data age, and the one-line verdict from `build_verdict`, most urgent phrase first); it is placed via a `header_slot` container created before `st.tabs` and filled once settings are read. It has five tabs: Overview, Charts & Deep Dive, Weekly Report, Monthly Report and Settings. User settings (sparkline window, room volume, comfort ranges, healthy humidity band, alert thresholds, outdoor lat/lon, AI model/base URL) are defined in `DEFAULT_SETTINGS`, bound to `cfg_*` widget keys and persisted to `~/.config/dyson-extended/settings.json` (chmod 600, outside the repo). The OpenRouter key typed in Settings is written as `OPENROUTER_API_KEY` to the gitignored `.env` next to `app.py` (other lines preserved); an empty field falls back to the shell environment. Code reads the live values through `alert_thresholds()` / `strict_rule()` (spikes, weekly report, WHO/Strict bands; `STRICT_THRESHOLDS` only holds defaults and labels) and `hum_band()`; `OUTDOOR_LAT/LON`, `HUM_FLOOR/CEIL` are just defaults. Outdoor fetchers take `lat, lon` as arguments so the cache keys follow the location. The Settings tab is rendered first in code so other tabs see fresh values in the same run; it also runs `diagnose.py --json` as a subprocess.
-
-UI copy is in English. Some shell-script messages and README image alt text are in Polish.
+The legacy dashboard (`legacy/app.py` structure, its commands, its sync pairs with `api.py`/`notify.py`) is described in `legacy/CLAUDE.md`.

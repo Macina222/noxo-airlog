@@ -246,9 +246,10 @@ def build_rows_payload(since: int, limit: int) -> dict:
 EVENTS_FILE = Path.home() / "dyson_events.json"  # pushed by the dashboard over SSH (push_user_events)
 
 
-# Answers from the app ("Water tank filled?"). A separate file: the dashboard rewrites EVENTS_FILE whole.
+# Answers from the app ("Water tank filled?") and its spike causes. A separate file: the dashboard rewrites EVENTS_FILE whole.
 PHONE_EVENTS_FILE = Path.home() / "dyson_phone_events.json"
-PHONE_EVENT_TYPES = {"refill", "tank_checked"}
+PHONE_EVENT_TYPES = {"refill", "tank_checked",
+                     "cooking", "cleaning", "window", "spray", "candles", "smoking", "shower", "pets", "other"}
 PHONE_EVENTS_KEEP = 500
 PHONE_EVENT_MAX_BYTES = 1024
 _phone_lock = threading.Lock()
@@ -275,7 +276,7 @@ def build_events_payload() -> dict:
 
 
 def add_phone_event(body: bytes) -> dict:
-    """Validates and stores one answer from the app (POST /api/events). Raises ValueError on bad input."""
+    """Validates and stores one answer or spike note from the app (POST /api/events). Raises ValueError on bad input."""
     if len(body) > PHONE_EVENT_MAX_BYTES:
         raise ValueError("body too large")
     try:

@@ -22,23 +22,43 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.HelpOutline
 import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CleaningServices
-import androidx.compose.material.icons.rounded.EditNote
+import androidx.compose.material.icons.rounded.LocalFireDepartment
+import androidx.compose.material.icons.rounded.MoreHoriz
+import androidx.compose.material.icons.rounded.Pets
 import androidx.compose.material.icons.rounded.Restaurant
 import androidx.compose.material.icons.rounded.Sanitizer
+import androidx.compose.material.icons.rounded.Shower
+import androidx.compose.material.icons.rounded.SmokingRooms
 import androidx.compose.material.icons.rounded.Window
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Button
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
+import pl.mzych.noxoairlog.data.NOTE_CAUSES
+import pl.mzych.noxoairlog.data.canNote
+import pl.mzych.noxoairlog.data.confirmType
+import pl.mzych.noxoairlog.data.noteLabel
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -73,6 +93,8 @@ internal fun SpikesCard(
     selected: CausedSpike?,
     newestT: Long,
     onSelect: (CausedSpike) -> Unit,
+    notesEnabled: Boolean = false,   // false: no note buttons (demo, Learn more)
+    onNote: suspend (CausedSpike, String) -> String? = { _, _ -> null },
 ) {
     var showAll by rememberSaveable { mutableStateOf(false) }
     Card(
@@ -95,8 +117,10 @@ internal fun SpikesCard(
             val shown = if (showAll) items else items.take(FIRST_ROWS)
             shown.forEachIndexed { i, s ->
                 if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                val status = spikeStatus(s.event, newestT, System.currentTimeMillis() / 1000)
-                SpikeRow(s, status, selected = selected?.event == s.event, onClick = { onSelect(s) })
+                val nowT = System.currentTimeMillis() / 1000
+                val status = spikeStatus(s.event, newestT, nowT)
+                SpikeRow(s, status, selected = selected?.event == s.event, onClick = { onSelect(s) },
+                    canNote = notesEnabled && canNote(s.event, nowT), onNote = onNote)
             }
             if (items.size > FIRST_ROWS) {
                 TextButton(onClick = { showAll = !showAll }) {
@@ -108,7 +132,14 @@ internal fun SpikesCard(
 }
 
 @Composable
-private fun SpikeRow(s: CausedSpike, status: SpikeStatus, selected: Boolean, onClick: () -> Unit) {
+private fun SpikeRow(
+    s: CausedSpike,
+    status: SpikeStatus,
+    selected: Boolean,
+    onClick: () -> Unit,
+    canNote: Boolean,
+    onNote: suspend (CausedSpike, String) -> String?,
+) {
     val e = s.event
     val scheme = MaterialTheme.colorScheme
     val rowBg = when {
@@ -146,7 +177,7 @@ private fun SpikeRow(s: CausedSpike, status: SpikeStatus, selected: Boolean, onC
                 StatusPill(status, fmtMinutes(((e.end - e.start) / 60 + 1).toDouble()))
             }
         }
-        val (icon, tint) = causeIcon(s.cause.kind)
+        val (icon, tint) = causeIcon(s.cause.kind, s.cause.noteType)
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(icon, contentDescription = null, tint = tint(), modifier = Modifier.size(18.dp))
             Text(
@@ -157,11 +188,80 @@ private fun SpikeRow(s: CausedSpike, status: SpikeStatus, selected: Boolean, onC
                 modifier = Modifier.padding(start = 8.dp),
             )
         }
+        if (selected && canNote) NoteActions(s, onNote)
     }
 }
 
-private fun causeIcon(kind: CauseKind): Pair<ImageVector, @Composable () -> androidx.compose.ui.graphics.Color> = when (kind) {
-    CauseKind.NOTE -> Icons.Rounded.EditNote to { MaterialTheme.colorScheme.primary }
+/** Under the selected spike: confirm the guess / pick another cause (sheet). Posting disables the buttons. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun NoteActions(s: CausedSpike, onNote: suspend (CausedSpike, String) -> String?) {
+    val scope = rememberCoroutineScope()
+    var posting by remember(s.event) { mutableStateOf(false) }
+    var problem by remember(s.event) { mutableStateOf<String?>(null) }
+    var picking by remember(s.event) { mutableStateOf(false) }
+    fun send(type: String) {
+        posting = true
+        scope.launch {
+            problem = onNote(s, type)
+            posting = false
+        }
+    }
+    val confirm = s.cause.confirmType()
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
+        if (confirm != null) {
+            // Filled: a tonal button would vanish into the selected row (both secondaryContainer).
+            Button(onClick = { send(confirm) }, enabled = !posting) {
+                Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(18.dp))
+                Text("Confirm", modifier = Modifier.padding(start = 6.dp))
+            }
+        }
+        OutlinedButton(onClick = { picking = true }, enabled = !posting) {
+            Text(when {
+                confirm != null -> "Something else"
+                s.cause.kind == CauseKind.NOTE -> "Change"
+                else -> "Add cause"
+            })
+        }
+    }
+    problem?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) }
+    if (picking) {
+        ModalBottomSheet(onDismissRequest = { picking = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+            Column(Modifier.navigationBarsPadding().padding(bottom = 8.dp)) {
+                Text("What caused this spike?", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
+                NOTE_CAUSES.forEach { type ->
+                    val current = s.cause.kind == CauseKind.NOTE && s.cause.noteType == type
+                    ListItem(
+                        headlineContent = { Text(noteLabel(type)) },
+                        leadingContent = { Icon(noteIcon(type), contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
+                        trailingContent = if (current) {
+                            { Icon(Icons.Rounded.Check, contentDescription = "Current") }
+                        } else null,
+                        colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
+                        modifier = Modifier.clickable { picking = false; send(type) }.padding(horizontal = 8.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** Icon of each note type (NOTE_CAUSES); unknown types → "Other". */
+private fun noteIcon(type: String?): ImageVector = when (type) {
+    "cooking" -> Icons.Rounded.Restaurant
+    "cleaning" -> Icons.Rounded.CleaningServices
+    "window" -> Icons.Rounded.Window
+    "spray" -> Icons.Rounded.Sanitizer
+    "candles" -> Icons.Rounded.LocalFireDepartment
+    "smoking" -> Icons.Rounded.SmokingRooms
+    "shower" -> Icons.Rounded.Shower
+    "pets" -> Icons.Rounded.Pets
+    else -> Icons.Rounded.MoreHoriz
+}
+
+private fun causeIcon(kind: CauseKind, noteType: String?): Pair<ImageVector, @Composable () -> androidx.compose.ui.graphics.Color> = when (kind) {
+    CauseKind.NOTE -> noteIcon(noteType) to { MaterialTheme.colorScheme.primary }
     CauseKind.COOKING -> Icons.Rounded.Restaurant to { MaterialTheme.colorScheme.tertiary }
     CauseKind.CLEANING -> Icons.Rounded.CleaningServices to { MaterialTheme.colorScheme.tertiary }
     CauseKind.WINDOW -> Icons.Rounded.Window to { MaterialTheme.colorScheme.tertiary }

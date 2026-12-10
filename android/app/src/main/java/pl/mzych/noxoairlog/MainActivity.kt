@@ -125,6 +125,7 @@ fun DysonApp(linkedTab: AppTab? = null, onLinkOpened: () -> Unit = {}) {
         val tab = linkedTab ?: return@LaunchedEffect
         settingsOpen = false
         pager.scrollToPage(tab.ordinal)
+        nowModel.retry()   // recompute now: the tank question may be newer than the last 10-min recompute
         onLinkOpened()
     }
 

@@ -40,24 +40,32 @@ fun groupSpikes(episodes: List<Episode>, thresholds: Map<String, Double>, tolera
 
 // --- Suspected cause --------------------------------------------------------------------------
 
-/** A note from the dashboard (/api/events): when and which USER_EVENT_TYPES key. */
+/** A note from the dashboard or the phone (/api/events): when and which note type. */
 data class UserNote(val t: Long, val type: String)
 
 enum class CauseKind { NOTE, COOKING, CLEANING, WINDOW, CHEMICAL, UNKNOWN }
 
-/** USER_EVENT_TYPES labels in app.py, for the note types that can explain a spike. */
-private val NOTE_LABELS = mapOf(
+/** Note types that can explain a spike, in picker order; same list as PHONE_EVENT_TYPES in collector/api.py. */
+private val NOTE_LABELS = linkedMapOf(
     "cooking" to "Cooking",
     "cleaning" to "Cleaning / vacuuming",
     "window" to "Window opened",
+    "spray" to "Spray / cosmetics / chemicals",
     "candles" to "Candles / incense",
+    "smoking" to "Smoking",
+    "shower" to "Showering",
+    "pets" to "Animals",
     "other" to "Other",
 )
+
+val NOTE_CAUSES: List<String> = NOTE_LABELS.keys.toList()
+
+fun noteLabel(type: String?): String = NOTE_LABELS[type] ?: "Other"
 
 data class SpikeCause(val kind: CauseKind, val noteType: String? = null) {
     val text: String
         get() = when (kind) {
-            CauseKind.NOTE -> "You noted: ${NOTE_LABELS[noteType] ?: "Other"}"
+            CauseKind.NOTE -> "You noted: ${noteLabel(noteType)}"
             CauseKind.COOKING -> "Likely cooking"
             CauseKind.CLEANING -> "Likely cleaning / dust"
             CauseKind.WINDOW -> "Likely an open window"
@@ -66,16 +74,29 @@ data class SpikeCause(val kind: CauseKind, val noteType: String? = null) {
         }
 }
 
+/** The note type "Confirm" stores for a guessed cause; null when there is nothing to confirm. */
+fun SpikeCause.confirmType(): String? = when (kind) {
+    CauseKind.COOKING -> "cooking"
+    CauseKind.CLEANING -> "cleaning"
+    CauseKind.WINDOW -> "window"
+    CauseKind.CHEMICAL -> "spray"
+    CauseKind.NOTE, CauseKind.UNKNOWN -> null
+}
+
+/** The collector takes notes up to 7 days old; 10 min spare for the request. */
+fun canNote(e: SpikeEvent, nowT: Long): Boolean = e.start >= nowT - 7 * 86400 + 600
+
 private const val NOTE_BEFORE_S = 30 * 60L
 private const val OVERLAP_TOLERANCE_S = 5 * 60L
 
 /**
- * First match wins: the user's own note (30 min before the start … the lead peak), then an overlapping
+ * First match wins: the user's own note (30 min before the start … the lead peak; the latest, and of equal
+ * times the last sent, so a changed note replaces the earlier one), then an overlapping
  * inferred activity (cooking → cleaning → window), then a VOC-only burst (only with a VOC member).
  */
 fun assignCause(e: SpikeEvent, activities: List<Activity>, notes: List<UserNote>): SpikeCause {
-    notes.filter { it.type in NOTE_LABELS && it.t in (e.start - NOTE_BEFORE_S)..e.lead.peakT }
-        .maxByOrNull { it.t }
+    notes.sortedBy { it.t }   // stable: notes of equal time keep the order they were sent in
+        .lastOrNull { it.type in NOTE_LABELS && it.t in (e.start - NOTE_BEFORE_S)..e.lead.peakT }
         ?.let { return SpikeCause(CauseKind.NOTE, it.type) }
 
     fun overlaps(kind: ActivityKind) = activities.any {
