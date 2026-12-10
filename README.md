@@ -1,8 +1,20 @@
 # Noxo AirLog
 
-An **Android app for Dyson air purifiers**: monitoring, analysing and predicting maintenance of the **Dyson Purifier Humidify+Cool Formaldehyde (PH04)**, fed by a small always-on collector that logs the purifier over local MQTT. Not affiliated with or endorsed by Dyson; "Dyson" is used only to say which devices it works with.
+An **Android app for Dyson air purifiers**: monitoring, analysing and predicting maintenance of the **Dyson Purifier Humidify+Cool Formaldehyde (PH04)**, fed by a small always-on collector that logs the purifier over local MQTT. Current version: **[1.1](https://github.com/Macina222/noxo-airlog/releases/latest)**. Not affiliated with or endorsed by Dyson; "Dyson" is used only to say which devices it works with.
 
 The old desktop Streamlit dashboard lives in [`legacy/`](legacy/README.md) and is no longer maintained.
+
+## Supported purifiers
+
+| Purifier | Product type | Status |
+| --- | --- | --- |
+| Dyson Purifier Humidify+Cool Formaldehyde (PH04) | 358K | ✅ Supported |
+
+More models will come, but each one needs a short report from someone who owns it. Have a different Dyson
+purifier? Run `python collector/setup.py`: it notices the unsupported model and offers to make a report
+(no serial number, IP or password) that opens a prefilled
+[GitHub form](https://github.com/Macina222/noxo-airlog/issues/new?template=new_purifier.yml).
+You can make it later with `setup.py --report`. Details: [docs/collector-setup.md](docs/collector-setup.md#supported-purifiers).
 
 ## Android app
 
@@ -19,9 +31,10 @@ The old desktop Streamlit dashboard lives in [`legacy/`](legacy/README.md) and i
 
 - **Now** — overall air quality with a 6 h severity chart, user-chosen **Quick tiles** (water tank, filter, outside air, airing window, …), temperature and humidity comfort, five sensors with 6 h sparklines.
 - **Outside** — indoor vs outdoor air (GIOŚ station + Open-Meteo), 12 h forecast in Polish air-quality-index colours, the best time to air the flat, storm / wind / smog warnings.
-- **State** — purifier settings at a glance and maintenance predictions for the filter, water tank and deep clean.
-- **Charts** — the full history kept on the phone (6 h – 7 days), touch to read values, min / avg / P95 / max, and **pollution spikes with a suspected cause** (your note, cooking, cleaning, an open window, sprays) marked as ongoing or past.
+- **State** — a quick look at what needs attention, purifier settings at a glance and maintenance predictions for the filter, water tank and deep clean. After the tank goes back in, the app asks **"Water tank filled?"** (also as a push notification), so the water-tank prediction knows about every refill.
+- **Charts** — the full history kept on the phone (6 h – 7 days), touch to read values, min / avg / P95 / max, and **pollution spikes with a suspected cause** (your note, cooking, cleaning, an open window, sprays) marked as ongoing or past. Tap a spike to **Confirm** the cause or pick **Something else**; your answer is saved on the collector.
 - **Reports** — day, week and month: score vs the previous period, takeaways, time in each air-quality class (Dyson or Polish IJP), routine heatmap, calendar, pollution episodes and recovery time.
+- **Push notifications** (optional, via [ntfy](https://ntfy.sh)) from the collector: air above your limits, empty water tank, filter, storm / wind / smog warnings, the best time to air, a collector gone silent. Set up with `setup.py --notify`.
 - Material 3 Expressive, swipe between tabs, predictive back, works offline from its local copy.
 
 The app reads the collector's REST API (`collector/api.py`) over Tailscale. **Install:** download the APK from the latest [release](https://github.com/Macina222/noxo-airlog/releases/latest) and open it on the phone (Android 12+, allow installing from that app when asked), or build it from `android/` in Android Studio. On first launch it guides you through setting up the collector ([docs/collector-setup.md](docs/collector-setup.md)).
@@ -33,8 +46,11 @@ No purifier or collector yet? Tap **Try the demo** on the first screen: every ta
 | --- | --- |
 | `android/` | Android app (Jetpack Compose, Material 3 Expressive) reading the collector API |
 | `collector/logger.py` | Local MQTT telemetry logger appending 1-minute rows to `env.csv` |
+| `collector/setup.py` | One-time setup: Dyson account login, pick the purifier, its IP, notifications |
 | `collector/api.py` | Lightweight REST API (`:8000`) & mobile status endpoint |
-| `collector/start.sh` | Termux supervisor script (`termux-wake-lock`, `sshd`, `logger.py`, `api.py`) |
+| `collector/notify.py` | Push notifications through ntfy |
+| `collector/run.py` | Supervisor and autostart for Raspberry Pi / Linux / Windows / macOS |
+| `collector/start.sh` | Termux supervisor script (`termux-wake-lock`, `sshd`, `logger.py`, `api.py`, `notify.py`) |
 | `legacy/` | The old desktop Streamlit dashboard and `diagnose.py` — kept for reference, not maintained |
 | `data/env.csv` | Sample telemetry CSV |
 
@@ -70,4 +86,4 @@ This project is licensed under the [MIT License](LICENSE).
 
 ## Ending
 
-Build by Macina222 x Claude. Made with <3 from Poland
+Built by Macina222 x Claude. Made with <3 from Poland
