@@ -2,8 +2,6 @@
 
 An **Android app for Dyson air purifiers**: monitoring, analysing and predicting maintenance of the **Dyson Purifier Humidify+Cool Formaldehyde (PH04)**, fed by a small always-on collector that logs the purifier over local MQTT. Current version: **[1.1](https://github.com/Macina222/noxo-airlog/releases/latest)**. Not affiliated with or endorsed by Dyson; "Dyson" is used only to say which devices it works with.
 
-The old desktop Streamlit dashboard lives in [`legacy/`](legacy/README.md) and is no longer maintained.
-
 ## Supported purifiers
 
 | Purifier | Product type | Status |
@@ -51,7 +49,6 @@ No purifier or collector yet? Tap **Try the demo** on the first screen: every ta
 | `collector/notify.py` | Push notifications through ntfy |
 | `collector/run.py` | Supervisor and autostart for Raspberry Pi / Linux / Windows / macOS |
 | `collector/start.sh` | Termux supervisor script (`termux-wake-lock`, `sshd`, `logger.py`, `api.py`, `notify.py`) |
-| `legacy/` | The old desktop Streamlit dashboard and `diagnose.py` — kept for reference, not maintained |
 | `data/env.csv` | Sample telemetry CSV |
 
 ## Quick Start

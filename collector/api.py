@@ -42,7 +42,7 @@ CUTOFFS = {
 LABELS = {"pm25": "PM2.5", "pm10": "PM10", "voc": "VOC (LZO)", "nox": "NO2", "hcho": "HCHO"}
 UNITS = {"pm25": "µg/m³", "pm10": "µg/m³", "voc": "index", "nox": "index", "hcho": "mg/m³"}
 
-# Temperature comfort band shown by clients (mirrors the dashboard's default "Temp comfort" setting).
+# Temperature comfort band shown by clients.
 TEMP_COMFORT = (19.0, 24.0)
 
 IDLE_CLSC = {"", "NONE", "OFF", "CLNO", "CLCM", "INV", "NAN"}
@@ -243,10 +243,10 @@ def build_rows_payload(since: int, limit: int) -> dict:
     }
 
 
-EVENTS_FILE = Path.home() / "dyson_events.json"  # pushed by the dashboard over SSH (push_user_events)
+EVENTS_FILE = Path.home() / "dyson_events.json"  # old notes from the removed desktop dashboard
 
 
-# Answers from the app ("Water tank filled?") and its spike causes. A separate file: the dashboard rewrites EVENTS_FILE whole.
+# Answers from the app ("Water tank filled?") and its spike causes.
 PHONE_EVENTS_FILE = Path.home() / "dyson_phone_events.json"
 PHONE_EVENT_TYPES = {"refill", "tank_checked",
                      "cooking", "cleaning", "window", "spray", "candles", "smoking", "shower", "pets", "other"}

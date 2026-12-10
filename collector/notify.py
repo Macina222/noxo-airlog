@@ -4,7 +4,7 @@
 Reads env.csv (via api.py helpers) and the phone battery, evaluates alert rules with
 hysteresis and sends each *episode* once to an ntfy topic.
 
-Config:  ~/notify_config.json  (pushed from the dashboard's Settings tab over SSH)
+Config:  ~/notify_config.json 
 State:   ~/notify_state.json   (which alerts are currently "open", so we never repeat them)
 
 Usage:
@@ -66,7 +66,7 @@ UNPLUGGED_MIN = 10    # ignore short unplugs (cable wiggle)
 LOW_BATTERY_PCT = 20
 FILTER_LOW_PCT = 10
 
-# Forecast rules (mirror app.py's build_outdoor_outlook — keep the constants in sync)
+# Forecast rules (a subset of the app's data/Outlook.kt — keep the constants in sync)
 FORECAST_TTL_S = 1800
 FORECAST_HOURS = 6
 STORM_CODE = 95          # WMO weather codes 95–99 = thunderstorm

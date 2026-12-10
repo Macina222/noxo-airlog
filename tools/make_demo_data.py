@@ -1,6 +1,6 @@
 """Builds the Android demo-mode assets from a real env.csv (run by hand, then rebuild the app).
 
-    .venv/bin/python tools/make_demo_data.py ~/Dyson/env.csv
+    python tools/make_demo_data.py ~/Dyson/env.csv   # needs pandas
 
 14 days, one row per minute: the real readings are the newest days, the 8 earlier days are real days
 re-ordered with slight noise. Two "tank empty" episodes, a filter-% step and a deep-clean countdown

@@ -31,7 +31,7 @@ from datetime import datetime, timezone
 
 HOME = os.path.expanduser("~")
 CFG = os.path.join(HOME, ".dyson_local.json")   # same file logger.py reads
-NOTIFY_CFG = os.path.join(HOME, "notify_config.json")   # read by notify.py (the dashboard can push it too)
+NOTIFY_CFG = os.path.join(HOME, "notify_config.json")   # read by notify.py
 NTFY_SERVER = "https://ntfy.sh"
 MQTT_PORT = 1883
 CHECK_TIMEOUT_S = 15

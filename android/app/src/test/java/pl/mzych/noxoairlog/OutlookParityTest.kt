@@ -12,7 +12,7 @@ import java.time.LocalDateTime
 
 /**
  * The Kotlin outlook must say exactly what the dashboard's build_outdoor_outlook says.
- * Fixtures come from src/test/resources/outlook/make_fixtures.py (runs the real app.py code).
+ * Fixtures were generated from the removed Streamlit dashboard; edit them by hand when a rule changes.
  */
 class OutlookParityTest {
 
