@@ -1,8 +1,8 @@
 # Aplikacja Android — plan kolejnych funkcji
 
-Stan na 2 grudnia 2026 (wieczór). Każdy krok jest mały: po każdym da się uruchomić aplikację (▶ Run) i zobaczyć efekt.
+Stan na 18 grudnia 2026. Każdy krok jest mały: po każdym da się uruchomić aplikację (▶ Run) i zobaczyć efekt.
 Zasada danych („podejście C”): proste statystyki liczy Kotlin z lokalnej historii (`HistoryStore`),
-złożone rzeczy z dashboardu przenosimy dopiero, gdy są naprawdę potrzebne.
+złożone rzeczy z dawnego dashboardu (usuniętego 11 grudnia 2026) przenosimy dopiero, gdy są naprawdę potrzebne.
 
 ## Co już jest
 
@@ -168,7 +168,7 @@ filtr < 10 %, bateria < 20 %) dostaje kolor ostrzeżenia, żeby było widać bez
    Notatki zapamiętane na telefonie (działa offline).
    Status przy każdym zdarzeniu: czerwona pigułka „● Ongoing · czas” z pulsującą kropką (wiersz podbarwiony),
    szara „Past · czas”, a „No new data”, gdy collector milczy > 10 min (nie wiadomo, czy skok trwa).
-2. ⏸ **4b: Dodawanie notatek z telefonu** (odłożone przez użytkownika; wraca w 1.1 jako „Confirm suspicion / Something else”, patrz niżej) („Gotowanie”, „Dolałem wody”, …). Wymaga zapisu na collectorze (`POST /api/events`) i drogi do dashboardu. Syncthing działa tylko telefon → komputer, więc collector mógłby zapisywać notatki w `DysonData/` obok `env.csv`. Do przemyślenia przed startem.
+2. ✅ **4b: Dodawanie notatek z telefonu** — zrobione w 1.1 jako „Confirm / Something else” przy skokach i „Water tank filled?” (punkty 3a i 3b niżej, `POST /api/events`).
 
 ## Droga do MVP (zapisane 3 grudnia 2026)
 
@@ -229,7 +229,7 @@ filtr < 10 %, bateria < 20 %) dostaje kolor ostrzeżenia, żeby było widać bez
    odświeżeniu każdej otwartej aplikacji. Poprawka: wiersze są w kolejności czasu → wyszukiwanie binarne po
    bajtach (seek, pominąć urwaną linię, porównać czas, ~25 kroków), potem czytać dalej; ~15 linii, ten sam trik co
    `load_rows`; istniejący test stronicowania to pokrywa.
-4. **Cała historia w pamięci aplikacji** (✅ `.intern()` zrobione; reszta → 1.1) (`data/HistoryStore.kt`): szczegóły i plan w sekcji „⚠️ WAŻNE w wersji 1.1”
+4. ✅ **Cała historia w pamięci aplikacji** (`.intern()`, potem w 1.1 `ReadingTable` i rzadsze przeliczanie na Now) (`data/HistoryStore.kt`): szczegóły i plan w sekcji „⚠️ WAŻNE w wersji 1.1”
    niżej (~235 MB na rok). Szybka ulga już teraz: `.intern()` dla `wacd` i `clsc` w `parseCsvLine`/`rowToReading`
    (kilka różnych wartości → ok. ⅓ mniej pamięci).
 5. ✅ **Reguły alertów bez testów** (`collector/notify.py:320-419`): testy sprawdzają tylko godziny ciszy i nieudane
@@ -290,13 +290,9 @@ Do zrobienia przed tym terminem:
 - Polska wersja językowa (Etap 6), widżet (Etap 5), drobiazgi z recenzji 4a.
 
 ### Świadomie poza MVP
-Dashboard na komputerze (zostaje jako dodatek), notatki z telefonu (4b), AI Briefing.
+AI Briefing.
 
 ## Przyszłe zadania (zapisane 3 grudnia 2026)
-
-### Natywne powiadomienia Androida (daleka przyszłość)
-Zamiast ntfy: powiadomienia wysyłane przez samą aplikację (praca w tle / FCM). Do tego czasu krok „Notifications”
-w przewodniku i przypomnienie w Ustawieniach zostają przy `setup.py --notify` + ntfy.
 
 ### Ikona aplikacji ✅ (3 grudnia 2026)
 Zrobione: `res/drawable/ic_launcher_foreground.xml` (wektor Air, #2C4374, ×2,2 w strefie bezpiecznej),
@@ -368,16 +364,11 @@ przed pierwszym `run.py` na Pi trafi tam stary `env.csv`.
    do `~/DysonData/` na Pi → opcjonalnie `~/notify_config.json`, `~/notify_state.json`, `~/dyson_events.json`
    → `setup.py` + `run.py --install` → nowy adres w aplikacji → Syncthing: folder z Pi dopiero po skopiowaniu
    pliku (inaczej krótki plik z Pi nadpisze pełną historię na komputerze).
-2. **Narzędzia na komputerze z moim telefonem wpisanym na sztywno** (aplikacja Android NIE jest dotknięta —
-   nie używa SSH, łączy się tylko przez HTTP z adresem z ustawień):
-   - `deploy.sh` — `xperia-collector`,
-   - `app.py` — `COLLECTOR_SSH = "xperia-collector"` („Push to collector”, wysyłanie notatek),
-   - `diagnose.py` — `PEER_HOST = "xperia-5-iii"`, port 8022, użytkownik `u0_a27`.
-   Na swoją przeprowadzkę wystarczy przestawić alias `xperia-collector` w `~/.ssh/config` na Pi. Dla innych
-   użytkowników dashboardu (poza MVP): nazwa collectora / port / użytkownik SSH w ustawieniach dashboardu
-   i parametrach `deploy.sh` zamiast w kodzie.
-3. **Drobiazg w aplikacji**: diagnostyka (`data/Diagnose.kt`) sprawdza port 8022 (sshd z Termuxa) — na Pi
-   pokaże „pominięte” z podpowiedzią o Termuxie. Komunikat zależny od urządzenia albo bez tego testu poza Termuxem.
+2. **`deploy.sh` ma mój telefon wpisany na sztywno** (`xperia-collector`; `app.py` i `diagnose.py` zniknęły
+   razem z dashboardem). Na przeprowadzkę wystarczy przestawić alias `xperia-collector` w `~/.ssh/config` na Pi.
+   Aplikacja Android nie jest dotknięta — łączy się tylko przez HTTP z adresem z ustawień.
+3. **Drobiazg w aplikacji**: diagnostyka (`data/Diagnose.kt`) sprawdza port 8022 (sshd z Termuxa), a komunikat
+   wspomina nieistniejący już „Push to collector”. Na Pi ten test nie ma sensu — najprościej go usunąć.
 
 ### Pierwsza publikacja na GitHubie (z prowadzeniem krok po kroku)
 Kiedy aplikacja będzie gotowa: Claude prowadzi użytkownika przez pierwsze wydanie — podpisany APK
@@ -413,10 +404,10 @@ Plan (do potwierdzenia przy starcie):
 ## Świadomie pominięte
 
 - Małe wykresy w kartach Maintenance (filtr 90 dni, poziom wody) — za dużo jak na telefon.
-- Powiadomienia push — już działają przez ntfy z collectora (`notify.py`); aplikacja nie musi tego dublować.
+- Powiadomienia push — już działają przez ntfy z collectora (`notify.py`); aplikacja nie musi tego dublować (decyzja 18 grudnia 2026: zostaje ntfy, bez natywnych powiadomień Androida).
 
 ## Pamiętać przy zmianach
 
-- Logika skopiowana z `app.py` (przewidywania, progi, skale, prognozy) musi zostać zgodna — lista w `CLAUDE.md`, sekcja „Duplicated logic to keep in sync”.
+- Logika zdublowana między collectorem a aplikacją (przewidywania, progi, skale, prognozy) musi zostać zgodna — lista w `CLAUDE.md`, sekcja „Duplicated logic to keep in sync”.
 - Nowe kolumny w `/api/rows` (`SYNC_COLUMNS` w `api.py`) → `HistoryStore.rowToReading` + nowa wersja pliku (`readings_v3.csv`).
 - Po zmianie `collector/*.py` → `./deploy.sh`.
