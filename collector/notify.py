@@ -429,8 +429,8 @@ def rule_collector_stale(rows: list[dict], now: datetime, cfg: dict) -> dict | N
         "firing": age >= STALE_MIN,
         "clear": age < 3,
         "title": f"No data from the purifier for {age:.0f} min",
-        "message": "logger.py is running but gets nothing over MQTT — is the purifier on Wi-Fi? "
-        "Check ~/logger.log on the collector.",
+        "message": "Restart the purifier: unplug it for 30 seconds, then plug it back in. "
+        "Still no data after 5 min? Check its Wi-Fi and ~/logger.log on the collector.",
         "priority": 4,
         "tags": ["satellite"],
         "recovery": "Purifier data flowing again",
