@@ -7,8 +7,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.net.HttpURLConnection
-import java.net.InetSocketAddress
-import java.net.Socket
 import java.net.URL
 
 /*
@@ -30,7 +28,6 @@ suspend fun runDiagnose(context: Context): List<CheckResult> = if (AppSettings.d
     val (api, payload) = checkCollectorApi()
     results += api
     results += checkCollectorPower(payload)
-    results += checkTermuxSsh()
     results += checkLocalCopy(context, payload)
     results
 }
@@ -113,19 +110,6 @@ private fun checkCollectorPower(payload: JSONObject?): CheckResult {
         !plugged -> CheckResult(name, CheckStatus.WARN, detail, "Plug the collector phone into its charger.")
         pct < 20 -> CheckResult(name, CheckStatus.WARN, "$detail — charging too slowly?", "Check the cable/charger (use a ≥ 1 A adapter).")
         else -> CheckResult(name, CheckStatus.OK, detail)
-    }
-}
-
-/** Only checks that Termux's sshd port answers (the app has no SSH client). */
-private fun checkTermuxSsh(): CheckResult {
-    val name = "Termux SSH (:8022)"
-    val host = runCatching { URL(AppSettings.collectorUrl).host }.getOrNull()
-        ?: return CheckResult(name, CheckStatus.SKIP, "Invalid collector address")
-    return try {
-        Socket().use { it.connect(InetSocketAddress(host, 8022), 2_000) }
-        CheckResult(name, CheckStatus.OK, "Port 8022 open — deploy.sh and \"Push to collector\" can reach it")
-    } catch (e: Exception) {
-        CheckResult(name, CheckStatus.SKIP, "Port 8022 closed (optional — run sshd in Termux to enable deploys)")
     }
 }
 
