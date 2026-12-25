@@ -326,20 +326,25 @@ private fun PeriodNavigator(
     }
 }
 
+// The date pickers count days as milliseconds at UTC midnight.
+internal fun LocalDate.utcMillis() = atStartOfDay(java.time.ZoneOffset.UTC).toInstant().toEpochMilli()
+internal fun Long.toDate(): LocalDate = Instant.ofEpochMilli(this).atZone(java.time.ZoneOffset.UTC).toLocalDate()
+
+/** Only [first]..[last] can be picked. */
+@OptIn(ExperimentalMaterial3Api::class)
+internal fun daysBetween(first: LocalDate, last: LocalDate) = object : SelectableDates {
+    override fun isSelectableDate(utcTimeMillis: Long) = utcTimeMillis.toDate() in first..last
+    override fun isSelectableYear(year: Int) = year in first.year..last.year
+}
+
 /** Material calendar dialog; only days from the first reading up to today can be picked. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ReportDatePicker(initial: LocalDate, first: LocalDate, today: LocalDate, onDismiss: () -> Unit, onPicked: (LocalDate) -> Unit) {
-    // The date picker counts days as milliseconds at UTC midnight.
-    fun LocalDate.utcMillis() = atStartOfDay(java.time.ZoneOffset.UTC).toInstant().toEpochMilli()
-    fun Long.toDate() = Instant.ofEpochMilli(this).atZone(java.time.ZoneOffset.UTC).toLocalDate()
     val state = rememberDatePickerState(
         initialSelectedDateMillis = initial.coerceIn(first, today).utcMillis(),
         yearRange = first.year..today.year,
-        selectableDates = object : SelectableDates {
-            override fun isSelectableDate(utcTimeMillis: Long) = utcTimeMillis.toDate() in first..today
-            override fun isSelectableYear(year: Int) = year in first.year..today.year
-        },
+        selectableDates = daysBetween(first, today),
     )
     DatePickerDialog(
         onDismissRequest = onDismiss,

@@ -20,6 +20,7 @@ import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BlurOn
+import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Chair
 import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.CloudOff
@@ -31,13 +32,19 @@ import androidx.compose.material.icons.rounded.Thermostat
 import androidx.compose.material.icons.rounded.WaterDrop
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.DateRangePicker
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalIconToggleButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDateRangePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -84,8 +91,14 @@ import kotlinx.coroutines.CancellationException
 import pl.mzych.noxoairlog.data.spikeTimeline
 import pl.mzych.noxoairlog.data.HistoryStore
 import pl.mzych.noxoairlog.data.Reading
-import pl.mzych.noxoairlog.data.between
+import pl.mzych.noxoairlog.data.ChartWindow
+import pl.mzych.noxoairlog.data.dayRangeText
+import pl.mzych.noxoairlog.data.dayWindow
+import pl.mzych.noxoairlog.data.inWindow
+import pl.mzych.noxoairlog.data.lastHours
+import pl.mzych.noxoairlog.data.timeAt
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import kotlin.math.roundToInt
@@ -132,6 +145,7 @@ val CHART_METRICS = listOf(
 
 private const val BUCKETS = 240           // points drawn, whatever the range
 private const val SYNC_EVERY_MS = 120_000L
+private const val BAND_FROM_S = 26 * 3600L   // longer ranges get the min–max band (6 h and 24 h stay a plain line)
 private const val MAX_GAP_S = 15 * 60     // longer gaps (collector offline) break the line
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -148,6 +162,10 @@ fun ChartsScreen(modifier: Modifier = Modifier, scroll: ScrollState = rememberSc
     var pulling by remember { mutableStateOf(false) }   // pull-to-refresh in progress
     // Starts at the default range from Settings → General.
     var range by rememberSaveable { mutableStateOf(ChartRange.fromKey(AppSettings.defaultChartRange)) }
+    // Own dates picked with the calendar button (epoch days); null = one of the fixed ranges.
+    var customFrom by rememberSaveable { mutableStateOf<Long?>(null) }
+    var customTo by rememberSaveable { mutableStateOf<Long?>(null) }
+    var pickerOpen by rememberSaveable { mutableStateOf(false) }
     var metricKey by rememberSaveable { mutableStateOf("pm25") }
     val metric = CHART_METRICS.first { it.key == metricKey }.withSettings()
     // Dashboard notes for the spike causes: the saved copy first, refreshed with every sync.
@@ -215,18 +233,49 @@ fun ChartsScreen(modifier: Modifier = Modifier, scroll: ScrollState = rememberSc
                 return@Column
             }
 
-            SegmentedChoice(ChartRange.entries, selected = range, label = { it.label }, onSelect = { range = it; pinned = null })
+            val custom = customFrom?.let { f -> customTo?.let { t -> LocalDate.ofEpochDay(f) to LocalDate.ofEpochDay(t) } }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                SegmentedChoice<ChartRange?>(
+                    ChartRange.entries,
+                    selected = if (custom == null) range else null,
+                    label = { it?.label.orEmpty() },
+                    onSelect = { r -> r?.let { range = it }; customFrom = null; customTo = null; pinned = null },
+                    modifier = Modifier.weight(1f),
+                )
+                FilledTonalIconToggleButton(checked = custom != null, onCheckedChange = { pickerOpen = true }) {
+                    Icon(Icons.Rounded.CalendarMonth, contentDescription = "Custom range")
+                }
+            }
             MetricChips(selected = metricKey, onSelect = { metricKey = it; pinned = null })
 
-            val end = readings.last().t
-            val start = end - range.hours * 3600L
-            val inRange = remember(readings, range) { readings.between(start + 1, Long.MAX_VALUE) }
+            val newest = readings.last().t
+            val zone = ZoneId.systemDefault()
+            val window = custom?.let { (f, t) -> dayWindow(f, t, newest, zone) } ?: lastHours(range.hours, newest)
+            if (pickerOpen) {
+                val today = LocalDate.now(zone)
+                ChartRangePicker(
+                    initial = custom,
+                    first = minOf(Instant.ofEpochSecond(readings.timeAt(0)).atZone(zone).toLocalDate(), today),
+                    today = today,
+                    onDismiss = { pickerOpen = false },
+                    onPicked = { f, t ->
+                        customFrom = f.toEpochDay(); customTo = t.toEpochDay()
+                        pinned = null
+                        pickerOpen = false
+                    },
+                )
+            }
+            // Off the UI thread: a custom range can cover months. The old chart stays until the new one is ready.
+            val chart by produceState<ChartData?>(null, readings, window, metric) {
+                value = withContext(Dispatchers.Default) { chartData(readings, metric, window) }
+            }
             // Spikes + causes, off the UI thread. The whole history goes in, so a long spike that began
             // before the range keeps its real start.
             val thresholds = AppSettings.thresholds
-            val timeline by produceState(emptyList<CausedSpike>(), readings, range, thresholds, notes) {
+            val timeline by produceState(emptyList<CausedSpike>(), readings, window, thresholds, notes) {
                 value = withContext(Dispatchers.Default) {
-                    spikeTimeline(readings, thresholds, notes, fromT = start)
+                    spikeTimeline(readings, thresholds, notes, fromT = window.start,
+                        toT = if (custom == null) Long.MAX_VALUE else window.end)
                 }
             }
             val pin = pinned?.event?.lead?.takeIf { it.key == metric.key }
@@ -245,11 +294,25 @@ fun ChartsScreen(modifier: Modifier = Modifier, scroll: ScrollState = rememberSc
                             modifier = Modifier.padding(start = 8.dp),
                         )
                     }
-                    BigChart(
-                        readings = inRange,
-                        metric = metric,
-                        startT = start,
-                        endT = end,
+                    if (custom != null) {
+                        Text(
+                            dayRangeText(custom.first, custom.second),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(start = 8.dp, bottom = 8.dp),
+                        )
+                    }
+                    val c = chart
+                    if (c == null || c.stats == null) {
+                        Box(Modifier.fillMaxWidth().height(240.dp), contentAlignment = Alignment.Center) {
+                            if (c == null) LoadingIndicator() else Text("No readings in this period")
+                        }
+                    } else BigChart(
+                        buckets = c.buckets,
+                        band = c.band,
+                        metric = c.metric,
+                        startT = c.window.start,
+                        endT = c.window.end,
                         markers = timeline.flatMap { c -> c.event.members.filter { it.key == metric.key }.map { it.peakT } },
                         pinned = pin?.let { it.peakT to it.peak },
                         onTouch = { pinned = null },
@@ -258,12 +321,13 @@ fun ChartsScreen(modifier: Modifier = Modifier, scroll: ScrollState = rememberSc
                 }
             }
 
-            StatsRow(inRange, metric)
+            chart?.let { c -> c.stats?.let { StatsRow(it, c.metric) } }
             SpikesCard(
                 items = timeline,
-                rangeLabel = range.label,
+                rangeLabel = custom?.let { dayRangeText(it.first, it.second) } ?: range.label,
+                emptyText = if (custom != null) "No spikes in this period ✓" else "No spikes in the last ${range.label} ✓",
                 selected = pinned,
-                newestT = end,
+                newestT = newest,
                 onSelect = { s ->
                     if (pinned?.event == s.event) pinned = null
                     else { metricKey = s.event.lead.key; pinned = s }
@@ -286,6 +350,45 @@ fun ChartsScreen(modifier: Modifier = Modifier, scroll: ScrollState = rememberSc
             )
             BottomBarSpacer()
         }
+    }
+}
+
+/** Calendar for the custom range: first and last day (tap only one day for a single-day chart). */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ChartRangePicker(
+    initial: Pair<LocalDate, LocalDate>?,
+    first: LocalDate,
+    today: LocalDate,
+    onDismiss: () -> Unit,
+    onPicked: (LocalDate, LocalDate) -> Unit,
+) {
+    val state = rememberDateRangePickerState(
+        initialSelectedStartDateMillis = initial?.first?.utcMillis(),
+        initialSelectedEndDateMillis = initial?.second?.utcMillis(),
+        initialDisplayedMonthMillis = (initial?.first ?: today).utcMillis(),
+        yearRange = first.year..today.year,
+        selectableDates = daysBetween(first, today),
+    )
+    DatePickerDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = {
+            TextButton(
+                enabled = state.selectedStartDateMillis != null,
+                onClick = {
+                    val from = state.selectedStartDateMillis?.toDate() ?: return@TextButton
+                    onPicked(from, state.selectedEndDateMillis?.toDate() ?: from)
+                },
+            ) { Text("Show") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    ) {
+        DateRangePicker(
+            state = state,
+            showModeToggle = false,
+            title = { Text("Select dates", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(start = 64.dp, top = 20.dp)) },
+            modifier = Modifier.weight(1f),
+        )
     }
 }
 
@@ -347,7 +450,8 @@ private fun MetricChips(selected: String, onSelect: (String) -> Unit) {
  */
 @Composable
 private fun BigChart(
-    readings: List<Reading>,
+    buckets: List<Double?>,
+    band: List<ClosedFloatingPointRange<Double>?>?,
     metric: ChartMetric,
     startT: Long,
     endT: Long,
@@ -356,8 +460,6 @@ private fun BigChart(
     onTouch: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    // Average the readings into BUCKETS slots; empty slots (collector offline) stay null = gap.
-    val buckets = remember(readings, metric, startT, endT) { bucketize(readings, metric.key, startT, endT) }
     var touched by remember(buckets) { mutableStateOf<Int?>(null) }
 
     val line = MaterialTheme.colorScheme.primary
@@ -371,7 +473,9 @@ private fun BigChart(
     val measurer = rememberTextMeasurer()
     val labelStyle = TextStyle(fontFamily = GoogleSansFlex, fontSize = 11.sp, color = labelColor)
     val span = endT - startT
-    val timePattern = if (span <= 26 * 3600) "HH:mm" else "EEE HH:mm"
+    val long = span > 8 * 86400   // weekdays repeat: show dates
+    val timePattern = if (span <= 26 * 3600) "HH:mm" else if (long) "d MMM" else "EEE HH:mm"
+    val bubblePattern = if (long) "d MMM HH:mm" else "EEE HH:mm"
 
     Canvas(
         modifier
@@ -404,6 +508,7 @@ private fun BigChart(
         // y range: data, plus the limit/comfort when nearby, never narrower than minSpan.
         var lo = values.min()
         var hi = values.max()
+        band?.let { bandScale(it) }?.let { lo = minOf(lo, it.start); hi = maxOf(hi, it.endInclusive) }
         metric.limit?.let { if (it <= hi * 1.6) hi = maxOf(hi, it) }
         if (hi - lo < metric.minSpan) {
             val mid = (hi + lo) / 2
@@ -449,6 +554,14 @@ private fun BigChart(
             }
         }
 
+        // Lowest–highest reading per point; peaks beyond the scale are cut at its edge.
+        band?.forEachIndexed { i, b ->
+            if (b == null) return@forEachIndexed
+            val half = w / (BUCKETS - 1) / 2
+            val top = y(minOf(b.endInclusive, hi)); val bottom = y(maxOf(b.start, lo))
+            if (bottom > top) drawRect(line.copy(alpha = 0.4f), Offset(maxOf(leftPad, x(i) - half), top), Size(half * 2, bottom - top))
+        }
+
         // Line (broken at gaps) + gradient fill under each segment
         val segments = mutableListOf<List<Int>>()
         var current = mutableListOf<Int>()
@@ -471,7 +584,7 @@ private fun BigChart(
                 lineTo(x(seg.last()), bottomY); lineTo(x(seg.first()), bottomY); close()
             }
             // Gradient fill for pollutants; temperature/humidity keep a clean line over their comfort band.
-            if (metric.comfort == null) {
+            if (metric.comfort == null && band == null) {
                 drawPath(fill, Brush.verticalGradient(listOf(line.copy(alpha = 0.28f), line.copy(alpha = 0f)), startY = topPad, endY = bottomY))
             }
             drawPath(path, line, style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
@@ -506,14 +619,17 @@ private fun BigChart(
         val i = touched
         if (i != null) {
             buckets.getOrNull(i)?.let { v ->
-                scrub(i, v, "${fmt(v)} ${metric.unit}  ·  ${timeFmt("EEE HH:mm", startT + span * i / (BUCKETS - 1))}")
+                // "8 (2–627) µg/m³": the average, then the lowest and highest reading behind it.
+                val spread = band?.getOrNull(i)?.takeIf { fmt(it.start) != fmt(it.endInclusive) }
+                    ?.let { " (${fmt(it.start)}–${fmt(it.endInclusive)})" }.orEmpty()
+                scrub(i, v, "${fmt(v)}$spread ${metric.unit}  ·  ${timeFmt(bubblePattern, startT + span * i / (BUCKETS - 1))}")
             }
         } else if (pinned != null) {
             val (t, peak) = pinned
             val pi = bucketOf(t, startT, endT)
             // The dot sits on the line (bucket mean); the bubble tells the real peak.
             val v = buckets.getOrNull(pi) ?: peak
-            scrub(pi, v, "Peak ${fmt(peak)} ${metric.unit}  ·  ${timeFmt("EEE HH:mm", t)}")
+            scrub(pi, v, "Peak ${fmt(peak)} ${metric.unit}  ·  ${timeFmt(bubblePattern, t)}")
         }
     }
 }
@@ -530,6 +646,31 @@ private fun androidx.compose.ui.unit.Density.indexAt(px: Float, width: Float): I
     return (((px - left) / (width - left)) * (BUCKETS - 1)).roundToInt().coerceIn(0, BUCKETS - 1)
 }
 
+/** Lowest and highest value per slot of [bucketize]; null where there is no reading. */
+internal fun bucketExtremes(readings: List<Reading>, key: String, startT: Long, endT: Long): List<ClosedFloatingPointRange<Double>?> {
+    val lo = DoubleArray(BUCKETS) { Double.POSITIVE_INFINITY }
+    val hi = DoubleArray(BUCKETS) { Double.NEGATIVE_INFINITY }
+    for (r in readings) {
+        val v = r.value(key) ?: continue
+        val i = bucketOf(r.t, startT, endT)
+        if (v < lo[i]) lo[i] = v
+        if (v > hi[i]) hi[i] = v
+    }
+    return List(BUCKETS) { if (lo[it] <= hi[it]) lo[it]..hi[it] else null }
+}
+
+/**
+ * The y range the band asks for: 5th–95th percentile of its ends, so one extreme peak (PM2.5 627 on a
+ * 4-week chart) doesn't flatten the line.
+ */
+internal fun bandScale(band: List<ClosedFloatingPointRange<Double>?>): ClosedFloatingPointRange<Double>? {
+    val lows = band.mapNotNull { it?.start }.sorted()
+    val highs = band.mapNotNull { it?.endInclusive }.sorted()
+    if (lows.isEmpty()) return null
+    return lows[(lows.lastIndex * 0.05).roundToInt()]..highs[(highs.lastIndex * 0.95).roundToInt()]
+}
+
+/** Averages the readings into BUCKETS slots; empty slots (collector offline) stay null = gap. */
 private fun bucketize(readings: List<Reading>, key: String, startT: Long, endT: Long): List<Double?> {
     val sums = DoubleArray(BUCKETS)
     val counts = IntArray(BUCKETS)
@@ -555,29 +696,45 @@ private fun bucketize(readings: List<Reading>, key: String, startT: Long, endT: 
     return out
 }
 
-@Composable
-private fun StatsRow(readings: List<Reading>, metric: ChartMetric) {
+/** What the chart and the tiles under it show; [stats] is null when the window has no values. */
+private class ChartData(val metric: ChartMetric, val window: ChartWindow, val buckets: List<Double?>, val band: List<ClosedFloatingPointRange<Double>?>?, val stats: ChartStats?)
+
+private class ChartStats(val min: Double, val avg: Double, val p95: Double, val max: Double, val outsideS: Long)
+
+private fun chartData(all: List<Reading>, metric: ChartMetric, window: ChartWindow): ChartData {
+    val rows = all.inWindow(window)
+    return ChartData(metric, window, bucketize(rows, metric.key, window.start, window.end),
+        // One point averages many readings on longer ranges: the band shows the lowest and highest behind it.
+        if (window.end - window.start > BAND_FROM_S) bucketExtremes(rows, metric.key, window.start, window.end) else null, chartStats(rows, metric))
+}
+
+private fun chartStats(readings: List<Reading>, metric: ChartMetric): ChartStats? {
     val vals = readings.mapNotNull { it.value(metric.key) }.sorted()
-    if (vals.isEmpty()) return
-    fun fmt(v: Double) = "%.${metric.decimals}f".format(v)
-    val p95 = vals[((vals.size - 1) * 0.95).roundToInt()]
+    if (vals.isEmpty()) return null
     // Minutes beyond the limit (or outside the comfort band), counting each reading as its gap to the next.
     var outsideS = 0L
-    readings.zipWithNext().forEach { (a, b) ->
-        val v = a.value(metric.key) ?: return@forEach
+    for (i in 0 until readings.lastIndex) {
+        val a = readings[i]
+        val v = a.value(metric.key) ?: continue
         val bad = metric.limit?.let { v > it } ?: metric.comfort?.let { v !in it } ?: false
-        val dt = b.t - a.t
+        val dt = readings[i + 1].t - a.t
         if (bad && dt <= MAX_GAP_S) outsideS += dt
     }
+    return ChartStats(vals.first(), vals.average(), vals[((vals.size - 1) * 0.95).roundToInt()], vals.last(), outsideS)
+}
+
+@Composable
+private fun StatsRow(s: ChartStats, metric: ChartMetric) {
+    fun fmt(v: Double) = "%.${metric.decimals}f".format(v)
     val outsideLabel = if (metric.limit != null) "Above limit" else "Outside band"
 
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        StatTile("Min", fmt(vals.first()), Modifier.weight(1f))
-        StatTile("Avg", fmt(vals.average()), Modifier.weight(1f))
-        StatTile("P95", fmt(p95), Modifier.weight(1f))
-        StatTile("Max", fmt(vals.last()), Modifier.weight(1f))
+        StatTile("Min", fmt(s.min), Modifier.weight(1f))
+        StatTile("Avg", fmt(s.avg), Modifier.weight(1f))
+        StatTile("P95", fmt(s.p95), Modifier.weight(1f))
+        StatTile("Max", fmt(s.max), Modifier.weight(1f))
     }
-    StatTile(outsideLabel, "%.1f h".format(outsideS / 3600.0), Modifier.fillMaxWidth(),
+    StatTile(outsideLabel, "%.1f h".format(s.outsideS / 3600.0), Modifier.fillMaxWidth(),
         hint = metric.limit?.let { "limit ${fmt(it)} ${metric.unit}" }
             ?: metric.comfort?.let { "band ${fmt(it.start)}–${fmt(it.endInclusive)} ${metric.unit}" })
 }

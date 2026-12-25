@@ -98,14 +98,14 @@ fun LearnMoreScreen(
                     0 -> FeatureCard(Icons.Rounded.ShowChart, "Your whole history, made clear",
                         "A reading every minute, kept for as long as your collector runs — weeks, months, years. " +
                             "Charts, and daily, weekly and monthly reports that compare each period with the one " +
-                            "before and pick out what mattered.") { HistoryVisual() }
+                            "before and pick out what mattered.", example = true) { HistoryVisual() }
                     1 -> FeatureCard(Icons.Rounded.Bolt, "Know why the air changed",
                         "Every spike gets a suspected cause — cooking, cleaning, an open window, sprays. Indoor air " +
-                            "is compared with the nearest outdoor station, with the best time to air the flat.") { SpikesVisual() }
+                            "is compared with the nearest outdoor station, with the best time to air the flat.", example = true) { SpikesVisual() }
                     2 -> FeatureCard(Icons.Rounded.Build, "Ahead of every refill",
                         "When to replace the filter, when the water tank runs out, when the deep clean is due — worked " +
                             "out from how you really use the purifier. The collector sends notifications even when " +
-                            "the app is closed.") { TilesVisual() }
+                            "the app is closed.", example = true) { TilesVisual() }
                     3 -> FeatureCard(Icons.Rounded.Shield, "Privacy first, open source",
                         "Your Dyson password is sent only to Dyson, once, during setup — it is never saved. After " +
                             "that everything stays on your home network: no Noxo AirLog server, no analytics. " +
@@ -141,7 +141,7 @@ fun LearnMoreScreen(
 }
 
 @Composable
-private fun FeatureCard(icon: ImageVector, title: String, text: String, visual: @Composable () -> Unit) {
+private fun FeatureCard(icon: ImageVector, title: String, text: String, example: Boolean = false, visual: @Composable () -> Unit) {
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -154,6 +154,9 @@ private fun FeatureCard(icon: ImageVector, title: String, text: String, visual: 
         }
         Text(title, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
         Text(text, style = MaterialTheme.typography.bodyLarge)
+        // Made-up readings: say so, or they look like the user's own.
+        if (example) Text("Example", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 4.dp))
         visual()
     }
 }

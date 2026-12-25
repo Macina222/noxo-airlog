@@ -286,11 +286,39 @@ Do zrobienia przed tym terminem:
    Do rozważenia po punkcie 1: SSH w aplikacji to klucze i nowa zależność, a endpoint przyjmujący nowy kod to ryzyko
    bezpieczeństwa. Prostsze: jedna komenda do skopiowania i wklejenia w Termuxie.
 
+3. **Zakres 1.2** (decyzja użytkownika 25 grudnia 2026), w tej kolejności:
+   - ✅ Podpis „Example” nad przykładowymi danymi w „What's inside”.
+   - ✅ Własny zakres dat w Charts: przycisk z kalendarzem obok 6 h / 24 h / 3 d / 7 d (`data/ChartWindow.kt`).
+     Powyżej doby za linią jest pasmo min–max, a skrajne szczyty są obcięte na krawędzi skali (`bandScale`).
+   - **Skala jakości powietrza do wyboru** w Settings: Polish (IJP, domyślnie) / European / US AQI, w Outside i raportach.
+     Liczona tylko z pyłów: VOC i NO₂ oczyszczacz podaje jako własny indeks, nie w µg/m³.
+   - **Widżety** (Jetpack Glance, odświeżanie w tle co ok. 15–30 min): Right now (całość albo jeden czujnik), State
+     (zbiornik, filtr, deep clean), Good today, Daily report (pierścień, werdykt, porównanie z wczoraj, w większym
+     rozmiarze takeaways). Każdy z godziną ostatniego odczytu; dotknięcie otwiera właściwą zakładkę.
+
+### Wersja 1.3 — sterowanie oczyszczaczem (zapisane 25 grudnia 2026)
+Droga: aplikacja → `api.py` → `logger.py` → MQTT `{root}/{serial}/command`. Lokalnie, bez chmury Dysona. Format według
+`libdyson-neon`: `{"msg": "STATE-SET", "time": …, "mode-reason": "LAPP", "data": {"nmod": "ON"}}`.
+0. **Próba na PH04 przed pisaniem kodu** (za zgodą użytkownika): włączyć `nmod`, poczekać na potwierdzenie, przywrócić.
+   Jeśli oczyszczacz nie przyjmie komendy, sterowanie odpada.
+1. **`logger.py`** przyjmuje komendy od `api.py` przez port tylko na collectorze (127.0.0.1) i wysyła istniejącym
+   połączeniem; druga sesja z tym samym ID wyrzucałaby pierwszą.
+2. **`api.py`**: `POST /api/control`, zamknięta lista pól i wartości, limit częstotliwości. Pola: `fpwr`, `auto`, `fnsp`,
+   `nmod`, `hume`, `haut`, `humt`, `oson`, `ancp`, `fdir`, `sltm`. Bez resetu filtra (`rstf`).
+3. **Parowanie**: `setup.py --pair` pokazuje kod do wpisania w aplikacji; każda komenda podpisana HMAC z czasem
+   i jednorazowym numerem. API nie ma dziś hasła i idzie po `http`, więc bez parowania sterowanie jest wyłączone.
+4. **Szybkie potwierdzenie**: logger od razu podaje stan odesłany przez oczyszczacz (dziś dociera po ok. 1,5 min).
+5. **Aplikacja**: karta „Controls” w State; bez potwierdzenia przycisk wraca i pokazuje błąd. W demo nieaktywna.
+6. **Wersja**: `API_VERSION` 2, `MIN_COLLECTOR_API` zostaje 1 (stary collector ukrywa sterowanie, bez pop-upu);
+   `CollectorVersionTest` wymaga dziś równych liczb, więc do zmiany.
+7. **Testy**: złe wartości, zły podpis, powtórzona komenda, brak połączenia, potem każda funkcja na urządzeniu.
+   Na start tylko PH04.
+
 ### Warto, ale MVP przetrwa bez tego
 - Zakładka Outside poza Polską: GIOŚ działa tylko w Polsce → za granicą jakość powietrza z samego Open-Meteo;
   na start wystarczy uczciwy komunikat.
 - **v1.1: `minSdk 31` (Android 12+)** — obniżone 6 grudnia 2026 (priorytet użytkownika); lint bez błędów NewApi, testy przechodzą. Przeklikane 6 grudnia na emulatorze API 31 (AVD `API_31_test`, tryb demo): wszystkie zakładki, Settings/About, przycisk wstecz — bez crashy. Przed wydaniem: sprawdzić też podpisany release APK (R8) na API 31.
-- Polska wersja językowa (Etap 6), widżet (Etap 5), drobiazgi z recenzji 4a.
+- Polska wersja językowa (Etap 6), drobiazgi z recenzji 4a.
 
 ### Świadomie poza MVP
 AI Briefing.
@@ -363,15 +391,13 @@ działa (np. „Done” zamiast „Set up”).
 Plan użytkownika: przenieść collector ze starego Androida (Termux) na Raspberry Pi. Historia nie ginie, jeśli
 przed pierwszym `run.py` na Pi trafi tam stary `env.csv`.
 1. **Instrukcja przeprowadzki** (do `docs/collector-setup.md`, nowa sekcja `##`): zatrzymać stary collector
-   i jego autostart (dwa naraz wyrzucają się z MQTT) → kopia zapasowa `~/Dyson/env.csv` → skopiować `env.csv`
+   i jego autostart (dwa naraz wyrzucają się z MQTT) → świeża kopia `env.csv` ze starego collectora (przez `scp`) → skopiować ją
    do `~/DysonData/` na Pi → opcjonalnie `~/notify_config.json`, `~/notify_state.json`, `~/dyson_events.json`
-   → `setup.py` + `run.py --install` → nowy adres w aplikacji → Syncthing: folder z Pi dopiero po skopiowaniu
-   pliku (inaczej krótki plik z Pi nadpisze pełną historię na komputerze).
+   → `setup.py` + `run.py --install` → nowy adres w aplikacji.
 2. **`deploy.sh` ma mój telefon wpisany na sztywno** (`xperia-collector`; `app.py` i `diagnose.py` zniknęły
    razem z dashboardem). Na przeprowadzkę wystarczy przestawić alias `xperia-collector` w `~/.ssh/config` na Pi.
    Aplikacja Android nie jest dotknięta — łączy się tylko przez HTTP z adresem z ustawień.
-3. **Drobiazg w aplikacji**: diagnostyka (`data/Diagnose.kt`) sprawdza port 8022 (sshd z Termuxa), a komunikat
-   wspomina nieistniejący już „Push to collector”. Na Pi ten test nie ma sensu — najprościej go usunąć.
+3. ✅ **Test portu 8022 usunięty z diagnostyki** (25 grudnia 2026, `data/Diagnose.kt`): na Pi nie miał sensu.
 
 ### Pierwsza publikacja na GitHubie (z prowadzeniem krok po kroku)
 Kiedy aplikacja będzie gotowa: Claude prowadzi użytkownika przez pierwsze wydanie — podpisany APK
@@ -384,9 +410,11 @@ z `app/build.gradle.kts` (np. `versionName = "1.1"` → tag `v1.1`), wydanie nie
 
 ## Etap 5 — Dodatki
 
-- **Widżet na ekran główny**: buźka + PM2.5 + stan zbiornika (Jetpack Glance).
 - **Nagłówek z werdyktem** jak w dashboardzie (`build_verdict`): jedno zdanie „co teraz najważniejsze” nad zakładkami.
 - **Działanie offline po restarcie**: zapamiętanie ostatniego `/api/now` na dysku, żeby po uruchomieniu nie było szkieletu.
+- **Kopia zapasowa historii** (zapisane 25 grudnia 2026; Syncthing nie jest już używany, więc pełna historia jest tylko
+  na collectorze i, w okrojonej wersji, w aplikacji): Google Drive, Dropbox i/lub ręczny eksport danych. Do ustalenia
+  przy starcie: co wchodzi do kopii, czy robi ją aplikacja czy collector, i jak ją przywrócić.
 - **AI Briefing** (OpenRouter) — na sam koniec, opcjonalnie.
 
 ## Etap 6 — Polska wersja językowa (zapisane 2 grudnia 2026)

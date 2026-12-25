@@ -116,15 +116,17 @@ data class CausedSpike(val event: SpikeEvent, val cause: SpikeCause)
 private const val ACTIVITY_WARMUP_S = 2 * 3600L
 
 /**
- * Events overlapping [fromT] … now, newest first, each with its cause. Pass the whole history: a spike
+ * Events overlapping [fromT] … [toT] (default: now), newest first, each with its cause. Pass the whole history: a spike
  * already running at [fromT] is then seen from its real start (spike detection is a cheap single pass);
  * the costlier activity detectors only get the rows from 2 h before the earliest listed event.
  */
-fun spikeTimeline(rows: List<Reading>, thresholds: Map<String, Double>, notes: List<UserNote>, fromT: Long): List<CausedSpike> {
-    val events = groupSpikes(findEpisodes(rows, thresholds, SPIKE_KEYS), thresholds).filter { it.end >= fromT }
+fun spikeTimeline(rows: List<Reading>, thresholds: Map<String, Double>, notes: List<UserNote>, fromT: Long,
+                  toT: Long = Long.MAX_VALUE): List<CausedSpike> {
+    val events = groupSpikes(findEpisodes(rows, thresholds, SPIKE_KEYS), thresholds).filter { it.end >= fromT && it.start <= toT }
     if (events.isEmpty()) return emptyList()
     val from = events.minOf { it.start } - ACTIVITY_WARMUP_S
-    val activities = detectActivities(rows.between(from, Long.MAX_VALUE))
+    val to = if (toT == Long.MAX_VALUE) toT else events.maxOf { it.end } + ACTIVITY_WARMUP_S
+    val activities = detectActivities(rows.between(from, to))
     return events.map { CausedSpike(it, assignCause(it, activities, notes)) }
 }
 

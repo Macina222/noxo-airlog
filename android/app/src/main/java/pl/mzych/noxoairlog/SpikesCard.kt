@@ -93,6 +93,7 @@ internal fun SpikesCard(
     selected: CausedSpike?,
     newestT: Long,
     onSelect: (CausedSpike) -> Unit,
+    emptyText: String = "No spikes in the last $rangeLabel ✓",
     notesEnabled: Boolean = false,   // false: no note buttons (demo, Learn more)
     onNote: suspend (CausedSpike, String) -> String? = { _, _ -> null },
 ) {
@@ -110,7 +111,7 @@ internal fun SpikesCard(
                 }
             }
             if (items.isEmpty()) {
-                Text("No spikes in the last $rangeLabel ✓", style = MaterialTheme.typography.bodyLarge,
+                Text(emptyText, style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                 return@Column
             }
