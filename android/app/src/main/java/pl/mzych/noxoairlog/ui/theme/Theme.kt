@@ -1,6 +1,8 @@
 package pl.mzych.noxoairlog.ui.theme
 
+import android.content.Context
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
@@ -26,6 +28,13 @@ private val DarkColorScheme = darkColorScheme(
     onPrimaryContainer = Color(0xFFE6DEFF),
 )
 
+/** The app's colours, also used by the home screen widgets (outside a composition). */
+fun appColorScheme(context: Context, dark: Boolean, dynamicColor: Boolean): ColorScheme = when {
+    dynamicColor -> if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+    dark -> DarkColorScheme
+    else -> LightColorScheme
+}
+
 @Composable
 fun NoxoAirLogTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
@@ -33,15 +42,8 @@ fun NoxoAirLogTheme(
     dynamicColor: Boolean = true,
     content: @Composable () -> Unit
 ) {
-    val context = LocalContext.current
-    val colorScheme = when {
-        dynamicColor -> if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        darkTheme -> DarkColorScheme
-        else -> LightColorScheme
-    }
-
     MaterialExpressiveTheme(
-        colorScheme = colorScheme,
+        colorScheme = appColorScheme(LocalContext.current, darkTheme, dynamicColor),
         typography = Typography,
         content = content
     )

@@ -105,6 +105,7 @@ import pl.mzych.noxoairlog.data.NowData
 import pl.mzych.noxoairlog.data.Pollutant
 import pl.mzych.noxoairlog.data.fetchHistory
 import pl.mzych.noxoairlog.data.fetchNow
+import pl.mzych.noxoairlog.widget.WidgetStore
 
 /**
  * Latest data for the Now screen. It lives in [DysonApp] (not inside NowScreen), so it survives
@@ -204,9 +205,12 @@ class NowModel(private val context: Context) {
                 tankQuestion = if (AppSettings.demoMode) null else withContext(Dispatchers.Default) {
                     nextTankQuestion(tankQuestion, rows, notes, System.currentTimeMillis() / 1000)
                 }
-                today = withContext(Dispatchers.Default) {
-                    buildDailyReport(rows, LocalDate.now(REPORT_ZONE), AppSettings.thresholds).current
+                val report = withContext(Dispatchers.Default) {
+                    buildDailyReport(rows, LocalDate.now(REPORT_ZONE), AppSettings.thresholds)
                 }
+                today = report.current
+                // Not after a failed fetch: data would be older than its age says.
+                data?.takeIf { error == null }?.let { WidgetStore.save(context, it, history, maintenance, report) }
             }
             refreshing = false
             delay(REFRESH_MS)
@@ -622,7 +626,7 @@ internal fun ShimmerBox(modifier: Modifier = Modifier, shape: Shape = RoundedCor
 }
 
 /** Smallest y-range a sparkline shows, per sensor (same idea as the dashboard's min_spans). */
-private fun minChartSpan(key: String): Double = when (key) {
+internal fun minChartSpan(key: String): Double = when (key) {
     "pm25", "pm10" -> 8.0
     "voc", "nox" -> 2.0
     "hcho" -> 0.04

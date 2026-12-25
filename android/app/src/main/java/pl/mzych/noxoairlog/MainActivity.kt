@@ -1,6 +1,7 @@
 package pl.mzych.noxoairlog
 
 import pl.mzych.noxoairlog.data.TileTarget
+import pl.mzych.noxoairlog.widget.WidgetStore
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -72,11 +73,12 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 
 class MainActivity : ComponentActivity() {
-    /** Tab asked for by a link (noxoairlog://state from the tank-question push); null once shown. */
+    /** Tab asked for by a link (noxoairlog://state from the tank-question push, or a widget); null once shown. */
     private var linkedTab by mutableStateOf<AppTab?>(null)
 
     private fun readLink(intent: Intent?) {
-        if (intent?.data?.scheme == "noxoairlog" && intent.data?.host == "state") linkedTab = AppTab.STATE
+        if (intent?.data?.scheme != "noxoairlog") return
+        AppTab.entries.firstOrNull { it.name.equals(intent.data?.host, ignoreCase = true) }?.let { linkedTab = it }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -87,8 +89,6 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (savedInstanceState == null) readLink(intent)   // not again after rotation
-        AppSettings.init(applicationContext)   // load saved settings before the first screen draws
-        Demo.init(applicationContext)
         setContent {
             val dark = when (AppSettings.themeMode) {
                 ThemeMode.SYSTEM -> isSystemInDarkTheme()
@@ -99,6 +99,10 @@ class MainActivity : ComponentActivity() {
             LaunchedEffect(dark) {
                 val style = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { dark }
                 enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
+            }
+            // The widgets follow these settings too.
+            LaunchedEffect(AppSettings.themeMode, AppSettings.dynamicColor, AppSettings.collectorSet, AppSettings.demoMode) {
+                WidgetStore.redraw(applicationContext)
             }
             NoxoAirLogTheme(darkTheme = dark, dynamicColor = AppSettings.dynamicColor) {
                 DysonApp(linkedTab, onLinkOpened = { linkedTab = null })

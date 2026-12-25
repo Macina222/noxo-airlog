@@ -1,3 +1,11 @@
 <resources>
     <string name="app_name">Noxo AirLog</string>
+    <string name="widget_now">Right now</string>
+    <string name="widget_now_description">Air quality now: everything or one sensor</string>
+    <string name="widget_state">Purifier state</string>
+    <string name="widget_state_description">Water tank, filter and deep clean</string>
+    <string name="widget_good_today">Good today</string>
+    <string name="widget_good_today_description">Share of today with good air</string>
+    <string name="widget_report">Daily report</string>
+    <string name="widget_report_description">Today against yesterday; enlarge it for the takeaways</string>
 </resources>

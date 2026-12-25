@@ -295,7 +295,8 @@ Do zrobienia przed tym terminem:
    - ✅ **Przełącznik Material You** („Colours from wallpaper”) w Settings → General, domyślnie włączony. Po wyłączeniu
      motyw domyślny taki jak w Noxo DriveLog i DriveMaps: nocny fiolet `#6D4AFF` (jasny i ciemny schemat jak w
      `noxo-drive/core/designsystem/.../Theme.kt`).
-   - **Widżety** (Jetpack Glance, odświeżanie w tle co ok. 15–30 min): Right now (całość albo jeden czujnik), State
+   - ✅ **Widżety** (25 grudnia 2026, projekt `docs/superpowers/specs/2026-12-25-widgets-design.md`; Jetpack Glance,
+     odświeżanie w tle co 30 min i przyciskiem na widżecie): Right now (całość albo jeden czujnik), State
      (zbiornik, filtr, deep clean), Good today, Daily report (pierścień, werdykt, porównanie z wczoraj, w większym
      rozmiarze takeaways). Każdy z godziną ostatniego odczytu; dotknięcie otwiera właściwą zakładkę.
 

@@ -11,6 +11,7 @@
 
     <!-- enableOnBackInvokedCallback: predictive back — the system previews where "back" goes while the gesture is held. -->
     <application
+        android:name=".AirLogApp"
         android:allowBackup="true"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules"
@@ -41,6 +42,51 @@
                 <data android:scheme="noxoairlog" android:host="state" />
             </intent-filter>
         </activity>
+        <!-- Home screen widgets -->
+        <activity
+            android:name=".widget.SensorPickerActivity"
+            android:exported="true"
+            android:theme="@style/Theme.NoxoAirLog">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+        <receiver
+            android:name=".widget.NowWidgetReceiver"
+            android:exported="true"
+            android:label="@string/widget_now">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_now" />
+        </receiver>
+        <receiver
+            android:name=".widget.StateWidgetReceiver"
+            android:exported="true"
+            android:label="@string/widget_state">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_state" />
+        </receiver>
+        <receiver
+            android:name=".widget.GoodTodayWidgetReceiver"
+            android:exported="true"
+            android:label="@string/widget_good_today">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_good_today" />
+        </receiver>
+        <receiver
+            android:name=".widget.ReportWidgetReceiver"
+            android:exported="true"
+            android:label="@string/widget_report">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_report" />
+        </receiver>
     </application>
 
 </manifest>

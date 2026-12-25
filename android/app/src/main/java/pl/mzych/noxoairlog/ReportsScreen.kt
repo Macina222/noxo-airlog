@@ -124,7 +124,13 @@ import pl.mzych.noxoairlog.data.MonthlyReport
 import pl.mzych.noxoairlog.data.ROUTINE_METRICS
 import pl.mzych.noxoairlog.data.WeeklyReport
 import pl.mzych.noxoairlog.data.buildMonthlyReport
+import pl.mzych.noxoairlog.data.TakeawayKind
+import pl.mzych.noxoairlog.data.TakeawayLine
 import pl.mzych.noxoairlog.data.buildDailyReport
+import pl.mzych.noxoairlog.data.dayTakeaways
+import pl.mzych.noxoairlog.data.dayVerdict
+import pl.mzych.noxoairlog.data.fmtValue
+import pl.mzych.noxoairlog.data.hm
 import pl.mzych.noxoairlog.data.buildWeeklyReport
 import pl.mzych.noxoairlog.data.mondayOf
 import pl.mzych.noxoairlog.data.firstDay
@@ -155,7 +161,6 @@ private val POLLUTANT_COLORS = mapOf(
 
 private val DAY_FMT = DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH)
 private val WEEKDAY_FMT = DateTimeFormatter.ofPattern("EEE, d MMM", Locale.ENGLISH)
-private val HM = DateTimeFormatter.ofPattern("HH:mm", Locale.ENGLISH)
 private val MONTH_FMT = DateTimeFormatter.ofPattern("MMMM yyyy", Locale.ENGLISH)
 private val MONTH_SHORT_FMT = DateTimeFormatter.ofPattern("MMM yyyy", Locale.ENGLISH)
 
@@ -432,12 +437,7 @@ private fun diff(a: Double?, b: Double?) = if (a != null && b != null) a - b els
 @Composable
 private fun ScoreCard(cur: DayStats, prev: DayStats?, vsText: String, noun: String) {
     val good = cur.goodPct
-    val (title, faceTier) = when {
-        good >= 98 -> "Excellent air" to "Good"
-        good >= 90 -> "Good $noun" to "Moderate"
-        good >= 75 -> "Mixed $noun" to "Bad"
-        else -> "Rough $noun" to "Very bad"
-    }
+    val (title, faceTier) = dayVerdict(good, noun)
     ReportCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(92.dp), contentAlignment = Alignment.Center) {
@@ -466,32 +466,22 @@ private fun ScoreCard(cur: DayStats, prev: DayStats?, vsText: String, noun: Stri
 private fun TakeawaysCard(s: DayStats) {
     ReportCard {
         CardHeader(Icons.Rounded.AutoAwesome, "Instant takeaways")
-        if (s.goodPct >= 98) {
-            Takeaway(Icons.Rounded.CheckCircle, GOOD_GREEN, "Good air for %.1f%% of the day.".format(s.goodPct))
-        } else {
-            Takeaway(Icons.Rounded.Info, AMBER,
-                "Good for %.1f%% of the day, Moderate or worse during spikes.".format(s.goodPct))
-        }
-        s.peak?.let { p ->
-            val (tierName, tierHex) = TIERS[p.tier]
-            Takeaway(Icons.AutoMirrored.Rounded.TrendingUp, hexColor(tierHex),
-                "Peak: ${POLLUTANT_LABELS[p.key]} ${fmtValue(p.key, p.value)} ${POLLUTANT_UNITS[p.key]} ($tierName) at ${hm(p.t)}.")
-        }
-        s.cleanestHour?.let { (v, t) ->
-            Takeaway(Icons.Rounded.Bedtime, SKY, "Cleanest hour: PM2.5 %.1f µg/m³ around %s.".format(v, hm(t)))
-        }
-        s.mistPct?.let { m ->
-            val hum = s.avg["humidity_pct"]?.let { ", humidity averaged %.0f%%".format(it) } ?: ""
-            Takeaway(Icons.Rounded.WaterDrop, SKY, "Humidifier misted %.0f%% of the time (~%.1f h)%s.".format(m, s.mistHours, hum))
-        }
-        val above = s.minutesAbove.filterValues { it >= 1 }
-        if (above.isEmpty()) {
-            Takeaway(Icons.Rounded.Verified, GOOD_GREEN, "Stayed under all your alert limits.")
-        } else {
-            Takeaway(Icons.Rounded.Timer, AMBER, "Above your limits: " +
-                above.entries.joinToString(" · ") { "${POLLUTANT_LABELS[it.key]} ${fmtMinutes(it.value)}" })
+        dayTakeaways(s).forEach { line ->
+            val (icon, color) = takeawayLook(line)
+            Takeaway(icon, color, line.text)
         }
     }
+}
+
+/** Icon and colour of a takeaway, here and on the Daily report widget. */
+internal fun takeawayLook(line: TakeawayLine): Pair<ImageVector, Color> = when (line.kind) {
+    TakeawayKind.GOOD -> Icons.Rounded.CheckCircle to GOOD_GREEN
+    TakeawayKind.MIXED -> Icons.Rounded.Info to AMBER
+    TakeawayKind.PEAK -> Icons.AutoMirrored.Rounded.TrendingUp to hexColor(TIERS[line.tier].second)
+    TakeawayKind.CLEANEST -> Icons.Rounded.Bedtime to SKY
+    TakeawayKind.MIST -> Icons.Rounded.WaterDrop to SKY
+    TakeawayKind.UNDER_LIMITS -> Icons.Rounded.Verified to GOOD_GREEN
+    TakeawayKind.ABOVE_LIMITS -> Icons.Rounded.Timer to AMBER
 }
 
 @Composable
@@ -751,13 +741,6 @@ private fun EmptyCard(text: String) {
     }
 }
 
-private fun hm(t: Long): String = HM.format(Instant.ofEpochSecond(t).atZone(REPORT_ZONE))
-
-private fun fmtValue(key: String, v: Double): String = when (key) {
-    "hcho" -> "%.3f".format(v)
-    "voc", "nox" -> "%.1f".format(v)
-    else -> "%.0f".format(v)
-}
 
 
 // =================================================================================================
