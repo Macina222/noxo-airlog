@@ -301,7 +301,50 @@ Do zrobienia przed tym terminem:
      (zbiornik, filtr, deep clean), Good today, Daily report (pierścień, werdykt, porównanie z wczoraj, w większym
      rozmiarze takeaways). Każdy z godziną ostatniego odczytu; dotknięcie otwiera właściwą zakładkę.
 
+### ⚠️ DO ZROBIENIA PRZED 1.3 — poprawki z audytu repo (25 grudnia 2026)
+Decyzja użytkownika: wszystkie poniższe przed pracą nad 1.3. Numery jak w raporcie z audytu.
+
+**Najpierw:**
+1. **Logger po jednym błędzie przestaje zapisywać** (`collector/logger.py`, `on_message` / `write_row`): wyjątek (np. pełny
+   dysk) kończy wątek paho, a proces żyje, więc pętla w `start.sh` go nie restartuje. Potwierdzone na sztucznym brokerze.
+   → Złapać każdy wyjątek w `on_message`, wypisać go i `os._exit(1)`.
+2. **Dane aplikacji mogą trafić do kopii Google** (`AndroidManifest.xml`, `res/xml/data_extraction_rules.xml` to pusty szablon),
+   a `LearnMoreScreen.kt` obiecuje „your readings stay on your own devices”. Historia rośnie też o ok. 42 MB rocznie,
+   a limit kopii to 25 MB. → W `<cloud-backup>` wykluczyć domeny `file` i `sharedpref`; przenoszenie między telefonami zostaje.
+3. **Stare odczyty wyglądają jak świeże** (`NowScreen.kt`, `StateScreen.kt`): gdy logger stoi, a API działa, widać zwykłą
+   kolorową kartę i „43200 s ago”. → Od 15 min (`STALE_MIN` w `notify.py`) ostrzeżenie „No new readings for 12 h”.
+
+**Potem:**
+4. **`api.py` bez pętli restartu** (`collector/start.sh`) → `while true; do python -u '$DIR/api.py'; sleep 10; done`.
+5. **Raport miesięczny zawyża dolania wody** (`usage()` w `data/MonthlyReport.kt`): liczy każde mignięcie alarmu i pomija
+   „No, just checking”. → Użyć `tankEvents()`, odjąć odpowiedzi „just checking”, dodać test.
+6. **Bez połączenia prognoza wody zapomina odpowiedzi** (`NowModel` w `NowScreen.kt`, `widget/WidgetRefresh.kt`: `notes ?: TankNotes()`;
+   w teście pasek skoczył z 3% do 31%). → Brać notatki z `NotesStore` (ma kopię na telefonie), usunąć `fetchTankNotes`.
+   Pytanie „Water tank filled?” ma dalej zostawać bez zmian, gdy kolektor nie odpowiada (`nextTankQuestion`).
+7. **Literówka w `~/notify_config.json` po cichu wyłącza powiadomienia** (`load_json` w `collector/notify.py`): log mówi tylko
+   „No ntfy topic configured”. → Przy błędzie składni wypisać nazwę pliku i numer linii.
+8. **`gios_pm25_sensors` nieopisane** (`collector/notify.py`): pole wypełniał usunięty dashboard, `setup.py --notify` o nie nie pyta,
+   więc nowi użytkownicy mają prognozę smogu bez kalibracji. → Opisać w `docs/collector-setup.md`.
+9. **`logger.py` bez testów** → jeden plik: `migrate_csv_header()`, zapis wiersza, błąd zapisu z punktu 1.
+10. **Outside rano może pokazywać wieczorne dane** (`TipsModel.refreshForever`): `delay` nie biegnie w głębokim śnie telefonu
+    (wniosek z działania Androida, nieodtworzone). → Po powrocie do aplikacji odświeżyć, gdy `lastUpdated` ma ponad 30 min.
+
+**Porządki:**
+11. **Nieużywane**: `androidTestImplementation` (4 wpisy) i `testInstrumentationRunner`, `ui.test.manifest`, `ui.tooling`,
+    `ui.tooling.preview`, ich wpisy w `libs.versions.toml`, `PlaceholderScreen` i `GreetingPreview` w `MainActivity.kt`
+    (bez tego kopia repo buduje się i przechodzi testy); `DailyReportPrintTest.kt` oraz `backup_rules.xml`
+    z atrybutem `fullBackupContent` (działa tylko poniżej Androida 12) — usunięcia tych dwóch jeszcze nie sprawdzono.
+12. **Diagnostyka ostrzega o baterii, której nie ma** (`checkCollectorPower` w `data/Diagnose.kt`) → `SKIP` dla
+    „no battery on this collector” (Raspberry Pi, komputer).
+13. **Drobiazgi**: opis w `run.py` mówi „every 30 s”, a jest co 120 s; `run.py --uninstall` na Windows nie zatrzymuje działającego
+    kolektora; ścieżki w pliku launchd bez zamiany znaków specjalnych XML (np. `&`); `setup.py` ustawia prawa `600` dopiero
+    po zapisie pliku z hasłem; „VOC (LZO)” w angielskiej aplikacji (`LABELS` w `api.py`, `PLACEHOLDER_POLLUTANTS` w `NowScreen.kt`,
+    potem przebudować dane demo).
+
+Wdrożenie: 1, 4, 7 i część 13 trafiają na kolektor przez `./deploy.sh`; 2, 3, 5, 6, 10 i 12 do użytkowników dopiero z nowym APK.
+
 ### Wersja 1.3 — sterowanie oczyszczaczem (zapisane 25 grudnia 2026)
+Najpierw lista „DO ZROBIENIA PRZED 1.3” powyżej.
 Droga: aplikacja → `api.py` → `logger.py` → MQTT `{root}/{serial}/command`. Lokalnie, bez chmury Dysona. Format według
 `libdyson-neon`: `{"msg": "STATE-SET", "time": …, "mode-reason": "LAPP", "data": {"nmod": "ON"}}`.
 0. **Próba na PH04 przed pisaniem kodu** (za zgodą użytkownika): włączyć `nmod`, poczekać na potwierdzenie, przywrócić.
