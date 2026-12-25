@@ -100,7 +100,7 @@ class MainActivity : ComponentActivity() {
                 val style = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { dark }
                 enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
             }
-            NoxoAirLogTheme(darkTheme = dark) {
+            NoxoAirLogTheme(darkTheme = dark, dynamicColor = AppSettings.dynamicColor) {
                 DysonApp(linkedTab, onLinkOpened = { linkedTab = null })
             }
         }

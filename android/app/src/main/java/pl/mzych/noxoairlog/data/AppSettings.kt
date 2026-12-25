@@ -30,6 +30,9 @@ object AppSettings {
 
     var themeMode by mutableStateOf(ThemeMode.SYSTEM)
         private set
+    /** Material You: colours from the wallpaper; false = the brand night violet. */
+    var dynamicColor by mutableStateOf(true)
+        private set
     /** Range the Charts tab opens with: "H6", "H24", "D3" or "D7" (ChartRange names). */
     var defaultChartRange by mutableStateOf("H24")
         private set
@@ -89,6 +92,7 @@ object AppSettings {
     fun init(context: Context) {
         prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
         themeMode = ThemeMode.entries.firstOrNull { it.name == prefs.getString("theme", null) } ?: ThemeMode.SYSTEM
+        dynamicColor = prefs.getBoolean("dynamic_color", true)
         defaultChartRange = prefs.getString("chart_range", null) ?: "H24"
         airScale = AirScale.fromKey(prefs.getString("air_scale", null))
         collectorUrl = prefs.getString("collector_url", null) ?: ""
@@ -121,6 +125,11 @@ object AppSettings {
     fun updateThemeMode(mode: ThemeMode) {
         themeMode = mode
         prefs.edit().putString("theme", mode.name).apply()
+    }
+
+    fun updateDynamicColor(on: Boolean) {
+        dynamicColor = on
+        prefs.edit().putBoolean("dynamic_color", on).apply()
     }
 
     fun updateDefaultChartRange(key: String) {

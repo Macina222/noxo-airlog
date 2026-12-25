@@ -287,6 +287,10 @@ private fun GeneralSection(onEditQuickTiles: () -> Unit) {
             label = { it.label },
             onSelect = AppSettings::updateThemeMode,
         )
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+            Text("Colours from wallpaper", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+            Switch(checked = AppSettings.dynamicColor, onCheckedChange = AppSettings::updateDynamicColor)
+        }
         Text("Default chart range", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp))
         SegmentedChoice(
             options = ChartRange.entries,

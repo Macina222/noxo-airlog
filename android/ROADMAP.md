@@ -292,9 +292,9 @@ Do zrobienia przed tym terminem:
      Powyżej doby za linią jest pasmo min–max, a skrajne szczyty są obcięte na krawędzi skali (`bandScale`).
    - ✅ **Skala jakości powietrza do wyboru** (`data/AirScale.kt`) w Settings: Polish (IJP, domyślnie) / European / US AQI, w Outside i raportach.
      Liczona tylko z pyłów: VOC i NO₂ oczyszczacz podaje jako własny indeks, nie w µg/m³.
-   - **Przełącznik Material You** („Colours from wallpaper”) w Settings → General, domyślnie włączony. Po wyłączeniu
-     motyw domyślny taki jak w Noxo DriveLog i DriveMaps: nocny fiolet `#6D4AFF` (jasny i ciemny schemat przepisać z
-     `noxo-drive/core/designsystem/.../Theme.kt`, zamiast szablonowych `Purple40`/`Purple80`).
+   - ✅ **Przełącznik Material You** („Colours from wallpaper”) w Settings → General, domyślnie włączony. Po wyłączeniu
+     motyw domyślny taki jak w Noxo DriveLog i DriveMaps: nocny fiolet `#6D4AFF` (jasny i ciemny schemat jak w
+     `noxo-drive/core/designsystem/.../Theme.kt`).
    - **Widżety** (Jetpack Glance, odświeżanie w tle co ok. 15–30 min): Right now (całość albo jeden czujnik), State
      (zbiornik, filtr, deep clean), Good today, Daily report (pierścień, werdykt, porównanie z wczoraj, w większym
      rozmiarze takeaways). Każdy z godziną ostatniego odczytu; dotknięcie otwiera właściwą zakładkę.
