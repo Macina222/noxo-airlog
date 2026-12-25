@@ -34,7 +34,7 @@ data class DayStats(
     val hasData: Boolean,
     val goodPct: Double,                 // % of time all pollutants were in Dyson's Good tier
     val tierShares: List<Double>,        // % of time per overall tier (index = TIERS index)
-    val ijpShares: List<Double>,         // % of time per Polish index class 0..6 (index = IJP_LEVELS index)
+    val indexShares: Map<AirScale, List<Double>>,   // % of time per class of each air quality index
     val meanIjp: Double?,                // time-weighted mean IJP class
     val dominantShares: Map<String, Double>, // % of time each pollutant was the worst one
     val pollutantGoodPct: Map<String, Double?>, // per sensor: % of its readings in Good
@@ -105,9 +105,7 @@ fun dayStats(rows: List<Reading>, start: Long, end: Long, thresholds: Map<String
     var peakScore = -1.0
     var mistW = 0.0
     var allW = 0.0
-    val ijpW = DoubleArray(IJP_LEVELS.size)
-    var ijpSum = 0.0
-    var ijpTotal = 0.0
+    val indexW = AirScale.entries.associateWith { DoubleArray(it.levels.size) }
 
     for ((i, r) in day.withIndex()) {
         val w = weights[i].toDouble()
@@ -120,11 +118,7 @@ fun dayStats(rows: List<Reading>, start: Long, end: Long, thresholds: Map<String
             val limit = thresholds[k]
             if (limit != null && v > limit) aboveS[k] = (aboveS[k] ?: 0.0) + w
         }
-        ijpClass(r)?.let { c ->
-            ijpW[c] += w
-            ijpSum += c * w
-            ijpTotal += w
-        }
+        for ((scale, classW) in indexW) scale.classOf(r)?.let { classW[it] += w }
         val (domKey, score) = overallScore(r) ?: continue
         scoredW += w
         tierW[floor(score).toInt().coerceIn(0, TIERS.lastIndex)] += w
@@ -150,8 +144,10 @@ fun dayStats(rows: List<Reading>, start: Long, end: Long, thresholds: Map<String
         hasData = scoredW > 0,
         goodPct = pct(tierW[0], scoredW),
         tierShares = tierW.map { pct(it, scoredW) },
-        ijpShares = ijpW.map { pct(it, ijpTotal) },
-        meanIjp = if (ijpTotal > 0) ijpSum / ijpTotal else null,
+        indexShares = indexW.mapValues { (_, classW) -> classW.map { pct(it, classW.sum()) } },
+        meanIjp = indexW.getValue(AirScale.IJP).let { classW ->
+            if (classW.sum() > 0) classW.withIndex().sumOf { (c, w) -> c * w } / classW.sum() else null
+        },
         dominantShares = POLLUTANT_KEYS.associateWith { pct(domW[it] ?: 0.0, scoredW) },
         pollutantGoodPct = POLLUTANT_KEYS.associateWith { k -> knownW[k]?.let { pct(goodW[k] ?: 0.0, it) } },
         avg = listOf("pm25", "voc", "temp_c", "humidity_pct").associateWith(::avgOf),

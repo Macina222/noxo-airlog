@@ -118,7 +118,7 @@ import pl.mzych.noxoairlog.data.POLLUTANT_UNITS
 import pl.mzych.noxoairlog.data.REPORT_ZONE
 import pl.mzych.noxoairlog.data.TIERS
 import pl.mzych.noxoairlog.data.Episode
-import pl.mzych.noxoairlog.data.IJP_LEVELS
+import pl.mzych.noxoairlog.data.AirScale
 import pl.mzych.noxoairlog.data.fmtMinutes
 import pl.mzych.noxoairlog.data.MonthlyReport
 import pl.mzych.noxoairlog.data.ROUTINE_METRICS
@@ -175,7 +175,7 @@ fun ReportsScreen(nowModel: NowModel, modifier: Modifier = Modifier, scroll: Scr
     var weekly by remember { mutableStateOf<WeeklyReport?>(null) }
     var first by remember { mutableStateOf<LocalDate?>(null) }
     var pickerOpen by rememberSaveable { mutableStateOf(false) }
-    // Dyson | IJP on the "Time in air quality class" card; shared by Day, Week and Month.
+    // Dyson | air quality index on the "Time in air quality class" card; shared by Day, Week and Month.
     var classScale by rememberSaveable { mutableStateOf(ClassScale.DYSON) }
 
     // Recompute when the period changes, after every history sync, or when the alert limits change.
@@ -550,10 +550,10 @@ private fun KpiCard(icon: ImageVector, title: String, value: String, modifier: M
 
 // --- 4. Donuts ---------------------------------------------------------------------------------
 
-/** Which scale the "Time in air quality class" card uses. */
-enum class ClassScale(val label: String) { DYSON("Dyson"), IJP("Polish index (IJP)") }
+/** Which scale the "Time in air quality class" card uses: Dyson tiers or the index chosen in Settings. */
+enum class ClassScale { DYSON, INDEX }
 
-/** "Time in air quality class" (with the Dyson | IJP switch) and "Main pollutant" below it, both full width. */
+/** "Time in air quality class" (with the Dyson | index switch) and "Main pollutant" below it, both full width. */
 @Composable
 private fun DonutPair(cur: DayStats, prev: DayStats?, scale: ClassScale, onScale: (ClassScale) -> Unit) {
     ClassCard(cur, prev, scale, onScale)
@@ -564,7 +564,9 @@ private fun DonutPair(cur: DayStats, prev: DayStats?, scale: ClassScale, onScale
 private fun ClassCard(cur: DayStats, prev: DayStats?, scale: ClassScale, onScale: (ClassScale) -> Unit) {
     ReportCard {
         CardHeader(Icons.Rounded.DonutLarge, "Time in air quality class")
-        SegmentedChoice(ClassScale.entries, selected = scale, label = { it.label }, onSelect = onScale)
+        val index = AppSettings.airScale
+        SegmentedChoice(ClassScale.entries, selected = scale,
+            label = { if (it == ClassScale.DYSON) "Dyson" else index.longLabel }, onSelect = onScale)
         // Both scales: share of time per class, judged by the worst sensor of each reading.
         val classes: List<Pair<String, Color>>
         val shares: List<Double>
@@ -574,9 +576,9 @@ private fun ClassCard(cur: DayStats, prev: DayStats?, scale: ClassScale, onScale
             shares = cur.tierShares
             prevShares = prev?.tierShares
         } else {
-            classes = IJP_LEVELS.map { it.label to hexColor(it.color) }
-            shares = cur.ijpShares
-            prevShares = prev?.ijpShares
+            classes = index.levels.map { it.label to hexColor(it.color) }
+            shares = cur.indexShares.getValue(index)
+            prevShares = prev?.indexShares?.getValue(index)
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Donut(
@@ -584,8 +586,8 @@ private fun ClassCard(cur: DayStats, prev: DayStats?, scale: ClassScale, onScale
                 modifier = Modifier.size(120.dp),
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    if (scale == ClassScale.DYSON) {
-                        Text("%.0f%%".format(cur.goodPct), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    if (scale == ClassScale.DYSON || index != AirScale.IJP) {   // only IJP classes are numbers, so only it has a mean
+                        Text("%.0f%%".format(if (scale == ClassScale.DYSON) cur.goodPct else shares[0]), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                         Text("Good", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     } else {
                         Text(cur.meanIjp?.let { "%.2f".format(it) } ?: "—", style = MaterialTheme.typography.titleLarge,
@@ -602,10 +604,14 @@ private fun ClassCard(cur: DayStats, prev: DayStats?, scale: ClassScale, onScale
                 }
             }
         }
-        if (scale == ClassScale.IJP) {
+        if (scale == ClassScale.INDEX) {
             // What the most common class means.
             val top = shares.withIndex().maxBy { it.value }.index
-            Takeaway(Icons.Rounded.Info, hexColor(IJP_LEVELS[top].color), "Mostly ${IJP_LEVELS[top].label}: ${IJP_LEVELS[top].meaning}")
+            Takeaway(Icons.Rounded.Info, hexColor(index.levels[top].color), "Mostly ${index.levels[top].label}: ${index.levels[top].meaning}")
+            if (index != AirScale.IJP) {
+                Text("From PM2.5 and PM10 only: the purifier gives VOC and NO₂ as Dyson's own index.",
+                    style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
     }
 }
@@ -1030,9 +1036,14 @@ private fun MonthlyTakeawaysCard(m: MonthlyReport) {
                     "Toughest day: ${WEEKDAY_FMT.format(m.month.atDay(worst.index + 1))} — %.0f%% Good.".format(worst.value.goodPct))
             }
         }
-        s.meanIjp?.let { ijp ->
-            val lvl = IJP_LEVELS[ijp.roundToInt().coerceIn(0, 6)]
-            Takeaway(Icons.Rounded.Flag, hexColor(lvl.color), "Average Polish index (IJP): %.2f — ${lvl.label.substringAfter("· ")}.".format(ijp))
+        val index = AppSettings.airScale
+        if (index == AirScale.IJP) s.meanIjp?.let { ijp ->
+            val lvl = index.levels[ijp.roundToInt().coerceIn(0, 6)]
+            Takeaway(Icons.Rounded.Flag, hexColor(lvl.color), "Average Polish index (IJP): %.2f — ${lvl.name}.".format(ijp))
+        } else {
+            val (top, share) = s.indexShares.getValue(index).withIndex().maxBy { it.value }
+            Takeaway(Icons.Rounded.Flag, hexColor(index.levels[top].color),
+                "${index.longLabel}: mostly ${index.levels[top].name}, %.0f%% of the time.".format(share))
         }
         s.mistPct?.let { mp ->
             Takeaway(Icons.Rounded.WaterDrop, SKY, "Humidifier misted ~%.0f h in total (%.0f%% of the time).".format(s.mistHours, mp))

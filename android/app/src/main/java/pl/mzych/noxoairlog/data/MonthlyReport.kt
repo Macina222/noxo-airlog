@@ -6,40 +6,10 @@ import kotlin.math.min
 
 /*
  * Monthly report (Reports → Month), the app's version of the dashboard's Monthly Report:
- * calendar of daily PM2.5, routine heatmap (weekday × hour), Polish air quality index (IJP 0–6)
+ * calendar of daily PM2.5, routine heatmap (weekday × hour)
  * and the top pollution episodes with recovery time. The running month is compared with the same
  * stretch of the previous month.
  */
-
-/** IJP classes 0–6: label, colour, meaning (IJP_LEVELS / IJP_DESCRIPTIONS in app.py). */
-data class IjpLevel(val label: String, val color: String, val meaning: String)
-
-val IJP_LEVELS = listOf(
-    IjpLevel("0 · Very good", "#16A34A", "Ideal air — no restrictions for anyone."),
-    IjpLevel("1 · Good", "#22C55E", "Satisfactory — fine for everyone."),
-    IjpLevel("2 · Moderate", "#EAB308", "Acceptable; very sensitive people may notice it."),
-    IjpLevel("3 · Sufficient", "#F59E0B", "Sensitive groups should limit exposure."),
-    IjpLevel("4 · Bad", "#F97316", "Health effects likely — raise purification."),
-    IjpLevel("5 · Very bad", "#EF4444", "Serious risk — run the purifier at high speed."),
-    IjpLevel("6 · Hazardous", "#7E22CE", "Emergency — find the source and ventilate."),
-)
-
-/** IJP_CUTOFFS in app.py: class = first edge the value is ≤ to. */
-private val IJP_CUTOFFS = mapOf(
-    "pm25" to listOf(13.0, 35.0, 55.0, 75.0, 110.0, 250.0),
-    "pm10" to listOf(20.0, 50.0, 80.0, 110.0, 150.0, 350.0),
-    "voc" to listOf(2.0, 4.0, 5.5, 7.0, 8.5, 9.5),
-    "nox" to listOf(2.0, 4.0, 5.5, 7.0, 8.5, 9.5),
-    "hcho" to listOf(0.050, 0.098, 0.170, 0.246, 0.370, 0.491),
-)
-
-/** IJP class 0–6 of a PM2.5 value (used on the Tips tab for inside and outside). */
-fun ijpClassPm25(v: Double): Int = IJP_CUTOFFS.getValue("pm25").indexOfFirst { v <= it }.let { if (it < 0) 6 else it }
-
-/** IJP class of a reading = its worst pollutant (like the dashboard). */
-internal fun ijpClass(r: Reading): Int? = POLLUTANT_KEYS.mapNotNull { k ->
-    r.value(k)?.let { v -> IJP_CUTOFFS.getValue(k).indexOfFirst { v <= it }.let { if (it < 0) 6 else it } }
-}.maxOrNull()
 
 /** Metrics offered in the routine heatmap. */
 val ROUTINE_METRICS = listOf("pm25", "pm10", "voc", "nox", "hcho", "humidity_pct", "mist")

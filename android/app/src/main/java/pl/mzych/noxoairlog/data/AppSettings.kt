@@ -33,6 +33,9 @@ object AppSettings {
     /** Range the Charts tab opens with: "H6", "H24", "D3" or "D7" (ChartRange names). */
     var defaultChartRange by mutableStateOf("H24")
         private set
+    /** Air quality index on the Outside tab and in reports. */
+    var airScale by mutableStateOf(AirScale.IJP)
+        private set
     /** "" = not set up yet (new install). */
     var collectorUrl by mutableStateOf("")
         private set
@@ -87,6 +90,7 @@ object AppSettings {
         prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
         themeMode = ThemeMode.entries.firstOrNull { it.name == prefs.getString("theme", null) } ?: ThemeMode.SYSTEM
         defaultChartRange = prefs.getString("chart_range", null) ?: "H24"
+        airScale = AirScale.fromKey(prefs.getString("air_scale", null))
         collectorUrl = prefs.getString("collector_url", null) ?: ""
         homeLat = prefs.double("home_lat", DEFAULT_HOME_LAT)
         homeLon = prefs.double("home_lon", DEFAULT_HOME_LON)
@@ -122,6 +126,11 @@ object AppSettings {
     fun updateDefaultChartRange(key: String) {
         defaultChartRange = key
         prefs.edit().putString("chart_range", key).apply()
+    }
+
+    fun updateAirScale(scale: AirScale) {
+        airScale = scale
+        prefs.edit().putString("air_scale", scale.name).apply()
     }
 
     /** [label] = what Settings shows ("" = the default place). */

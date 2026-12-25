@@ -91,7 +91,7 @@ internal fun rememberTileInputs(now: NowModel, tips: TipsModel): TileInputs {
     return TileInputs(now.data, now.maintenance, tips.outdoor, outlook, now.today)
 }
 
-/** One tile: icon, big value, short caption. Alert → error colours; Outside tints its icon in the IJP colour. */
+/** One tile: icon, big value, short caption. Alert → error colours; Outside tints its icon in its air quality colour. */
 @Composable
 internal fun QuickTileCard(tile: QuickTile, content: TileContent, onClick: (() -> Unit)?, modifier: Modifier = Modifier) {
     val scheme = MaterialTheme.colorScheme

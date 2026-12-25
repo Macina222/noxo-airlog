@@ -57,7 +57,7 @@ data class TileInputs(
     val today: DayStats?,
 )
 
-/** One tile's text. [colorHex] is only set for Outside (IJP colour of outdoor PM2.5). */
+/** One tile's text. [colorHex] is only set for Outside (air quality class of outdoor PM2.5). */
 data class TileContent(
     val value: String,
     val caption: String,
@@ -104,7 +104,7 @@ fun tileContent(tile: QuickTile, inp: TileInputs): TileContent {
             val o = inp.outdoor
             val pm = o?.pm25
             val caption = "PM2.5 outside" + (o?.tempC?.let { t -> " · %.0f °C".format(t) } ?: "")
-            tc(pm?.let { "%.0f".format(it) }, caption, TileTarget.OUTSIDE, color = pm?.let { IJP_LEVELS[ijpClassPm25(it)].color })
+            tc(pm?.let { "%.0f".format(it) }, caption, TileTarget.OUTSIDE, color = pm?.let { AppSettings.airScale.pm25Level(it).color })
         }
         QuickTile.AIRING ->
             // A DANGER "window" is only the least-bad hours on a smog day — Outside says "No good airing window".

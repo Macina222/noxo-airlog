@@ -290,7 +290,7 @@ Do zrobienia przed tym terminem:
    - ✅ Podpis „Example” nad przykładowymi danymi w „What's inside”.
    - ✅ Własny zakres dat w Charts: przycisk z kalendarzem obok 6 h / 24 h / 3 d / 7 d (`data/ChartWindow.kt`).
      Powyżej doby za linią jest pasmo min–max, a skrajne szczyty są obcięte na krawędzi skali (`bandScale`).
-   - **Skala jakości powietrza do wyboru** w Settings: Polish (IJP, domyślnie) / European / US AQI, w Outside i raportach.
+   - ✅ **Skala jakości powietrza do wyboru** (`data/AirScale.kt`) w Settings: Polish (IJP, domyślnie) / European / US AQI, w Outside i raportach.
      Liczona tylko z pyłów: VOC i NO₂ oczyszczacz podaje jako własny indeks, nie w µg/m³.
    - **Widżety** (Jetpack Glance, odświeżanie w tle co ok. 15–30 min): Right now (całość albo jeden czujnik), State
      (zbiornik, filtr, deep clean), Good today, Daily report (pierścień, werdykt, porównanie z wczoraj, w większym

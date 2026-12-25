@@ -102,6 +102,7 @@ import kotlinx.coroutines.launch
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import kotlinx.coroutines.delay
+import pl.mzych.noxoairlog.data.AirScale
 import pl.mzych.noxoairlog.data.AppSettings
 import pl.mzych.noxoairlog.data.normalizeCollectorUrl
 import pl.mzych.noxoairlog.data.HistoryStore
@@ -294,6 +295,15 @@ private fun GeneralSection(onEditQuickTiles: () -> Unit) {
             onSelect = { AppSettings.updateDefaultChartRange(it.name) },
         )
         Text("Charts opens with this range.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("Air quality index", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp))
+        SegmentedChoice(
+            options = AirScale.entries,
+            selected = AppSettings.airScale,
+            label = { if (it == AirScale.IJP) "Polish" else it.shortLabel },
+            onSelect = AppSettings::updateAirScale,
+        )
+        Text("Used on the Outside tab and in Reports. The Now tab keeps Dyson's tiers.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text("Quick tiles", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp))
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {

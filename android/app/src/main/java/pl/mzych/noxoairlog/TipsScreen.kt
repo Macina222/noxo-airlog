@@ -54,7 +54,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import pl.mzych.noxoairlog.data.AiringWindow
 import pl.mzych.noxoairlog.data.AppSettings
-import pl.mzych.noxoairlog.data.IJP_LEVELS
 import pl.mzych.noxoairlog.data.Insight
 import pl.mzych.noxoairlog.data.InsightKind
 import pl.mzych.noxoairlog.data.InsightLevel
@@ -66,7 +65,6 @@ import pl.mzych.noxoairlog.data.buildOutlook
 import pl.mzych.noxoairlog.data.upcomingHours
 import java.time.Instant
 import java.time.LocalDateTime
-import pl.mzych.noxoairlog.data.ijpClassPm25
 import java.time.format.DateTimeFormatter
 
 private val HM = DateTimeFormatter.ofPattern("HH:mm")
@@ -105,12 +103,12 @@ internal fun weatherIcon(code: Int?, gust: Double?, isDay: Boolean? = null): Ima
     }
 }
 
-internal fun ijpColor(pm25: Double?): Color? = pm25?.let { hexColor(IJP_LEVELS[ijpClassPm25(it)].color) }
-internal fun ijpName(pm25: Double): String = IJP_LEVELS[ijpClassPm25(pm25)].label.substringAfter("· ")
-/** Dark text on the light IJP classes, white on the two darkest (5–6), the theme's text colour on a grey (no data) tile. */
+internal fun airColor(pm25: Double?): Color? = pm25?.let { hexColor(AppSettings.airScale.pm25Level(it).color) }
+internal fun airName(pm25: Double): String = AppSettings.airScale.pm25Level(pm25).name
+/** Dark text on the light classes, white on the darkest, the theme's text colour on a grey (no data) tile. */
 internal fun textOn(pm25: Double?, noData: Color): Color = when {
     pm25 == null -> noData
-    ijpClassPm25(pm25) >= 5 -> Color.White
+    AppSettings.airScale.let { it.classOf("pm25", pm25)!! >= it.whiteTextFrom } -> Color.White
     else -> Color(0xFF0B1220)
 }
 
@@ -237,11 +235,11 @@ internal fun compareToOutside(inside: Double?, outside: Double?): String? {
     }
 }
 
-/** Big IJP-coloured card: weather, PM2.5 + class, a row of extra readings, the data source. */
+/** Big card in the air quality colour: weather, PM2.5 + class, a row of extra readings, the data source. */
 @Composable
 internal fun OutsideCard(pm25: Double?, icon: ImageVector, weather: String?, tempC: Double?,
                          details: List<Pair<ImageVector, String>>, source: String?) {
-    val bg = ijpColor(pm25) ?: MaterialTheme.colorScheme.surfaceContainerHighest
+    val bg = airColor(pm25) ?: MaterialTheme.colorScheme.surfaceContainerHighest
     val c = textOn(pm25, MaterialTheme.colorScheme.onSurfaceVariant)
     Column(Modifier.fillMaxWidth().background(bg, RoundedCornerShape(28.dp)).padding(20.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -260,7 +258,7 @@ internal fun OutsideCard(pm25: Double?, icon: ImageVector, weather: String?, tem
             Text(" µg/m³ PM2.5", style = MaterialTheme.typography.labelLarge, color = c, modifier = Modifier.padding(bottom = 10.dp))
         }
         if (pm25 != null) {
-            Text("${ijpName(pm25)} · IJP", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = c)
+            Text("${airName(pm25)} · ${AppSettings.airScale.shortLabel}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = c)
         }
         if (details.isNotEmpty()) {
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.padding(top = 12.dp)) {
@@ -283,10 +281,10 @@ internal fun OutsideCard(pm25: Double?, icon: ImageVector, weather: String?, tem
     }
 }
 
-/** Small inside row: house bubble in the IJP colour, PM2.5 + climate, and how it compares with outside. */
+/** Small inside row: house bubble in the air quality colour, PM2.5 + climate, and how it compares with outside. */
 @Composable
 internal fun InsideRow(pm25: Double?, climate: String?, comparison: String?) {
-    val bubble = ijpColor(pm25) ?: MaterialTheme.colorScheme.surfaceContainerHighest
+    val bubble = airColor(pm25) ?: MaterialTheme.colorScheme.surfaceContainerHighest
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier.fillMaxWidth()
@@ -299,9 +297,9 @@ internal fun InsideRow(pm25: Double?, climate: String?, comparison: String?) {
         }
         Column(Modifier.padding(start = 12.dp)) {
             Text(
-                listOfNotNull("Inside", pm25?.let { "%.0f µg/m³".format(it) } ?: "—", pm25?.let { ijpName(it) }, climate?.ifEmpty { null })
+                listOfNotNull("Inside", pm25?.let { "%.0f µg/m³".format(it) } ?: "—", pm25?.let { airName(it) }, climate?.ifEmpty { null })
                     .joinToString(" · "),
-                style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 2,
             )
             Text(comparison?.replaceFirstChar { it.uppercase() } ?: "No reading from the purifier",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -309,7 +307,7 @@ internal fun InsideRow(pm25: Double?, climate: String?, comparison: String?) {
     }
 }
 
-/** "Next 12 h outside": weather icons, IJP-coloured PM2.5 tiles, best airing window outlined. */
+/** "Next 12 h outside": weather icons, PM2.5 tiles in the air quality colours, best airing window outlined. */
 @Composable
 private fun HoursCard(outlook: Outlook, fc: List<ForecastHour>) {
     val empty = MaterialTheme.colorScheme.surfaceContainerHighest
@@ -321,7 +319,7 @@ private fun HoursCard(outlook: Outlook, fc: List<ForecastHour>) {
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            CardHeader(Icons.Rounded.Schedule, "Next 12 h outside · PM2.5 (IJP)")
+            CardHeader(Icons.Rounded.Schedule, "Next 12 h outside · PM2.5 (${AppSettings.airScale.shortLabel})")
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                 outlook.hours.forEachIndexed { i, h ->
                     Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
@@ -337,7 +335,7 @@ private fun HoursCard(outlook: Outlook, fc: List<ForecastHour>) {
                         Modifier
                             .weight(1f)
                             .height(20.dp)
-                            .background(ijpColor(h.pm25) ?: empty, RoundedCornerShape(5.dp))
+                            .background(airColor(h.pm25) ?: empty, RoundedCornerShape(5.dp))
                             .then(if (inWindow) Modifier.border(2.dp, outline, RoundedCornerShape(5.dp)) else Modifier),
                     )
                 }

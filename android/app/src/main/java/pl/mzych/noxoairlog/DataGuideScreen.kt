@@ -77,8 +77,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import pl.mzych.noxoairlog.data.IJP_LEVELS
-import pl.mzych.noxoairlog.data.ijpClassPm25
+import pl.mzych.noxoairlog.data.AppSettings
 import kotlin.math.roundToInt
 
 /**
@@ -126,8 +125,11 @@ fun DataGuideScreen(onClose: () -> Unit, modifier: Modifier = Modifier) {
                     Bullet("Open-Meteo", "Weather and the 12 h forecast (temperature, rain, wind gusts, storms), free and without an account.")
                     Bullet("Copernicus CAMS", "The European air-quality forecast. It is a model and often misses local smog, so the app " +
                         "scales it by how far it is from the live GIOŚ reading (at most ×0.5 – ×2).")
-                    Bullet("Scales", "Dyson tiers as in the MyDyson app (Good → Hazardous), the WHO 2021 guidelines, and the " +
-                        "Polish air quality index IJP (0 Very good – 6 Hazardous) on the Outside tab and in reports.")
+                    Bullet("Scales", "Dyson tiers as in the MyDyson app (Good → Hazardous), the WHO 2021 guidelines, and an " +
+                        "air quality index on the Outside tab and in reports: Polish (IJP), European or US (AQI), chosen in " +
+                        "Settings → General. The European and US ones count only PM2.5 and PM10, because the purifier gives VOC " +
+                        "and NO₂ as Dyson's own index. The app applies them to single readings; the official US index uses 24 h " +
+                        "averages, so the two can differ.")
                 }
                 GuideCard(Icons.Rounded.AutoGraph, "Reading the charts", "P95, spikes, weekly bars, inside vs outside", open == "charts", { toggle("charts") }) {
                     SubTitle("Min · avg · P95 · max")
@@ -148,13 +150,13 @@ fun DataGuideScreen(onClose: () -> Unit, modifier: Modifier = Modifier) {
                         "peaks cross it; red: the air was above it more than half the time.")
                     SubTitle("Outside: outdoor vs indoor air")
                     HouseVsSkyDrawing()
-                    Para("The big card is the air outside, the row under it your indoor air. Both are coloured by the IJP class " +
-                        "of their PM2.5, and the row says how much cleaner or dirtier inside is — so you see at a glance " +
+                    Para("The big card is the air outside, the row under it your indoor air. Both are coloured by the air quality " +
+                        "class of their PM2.5, and the row says how much cleaner or dirtier inside is — so you see at a glance " +
                         "whether airing would help.")
                     SubTitle("The rest, in short")
                     Bullet("Severity · 6 h (Now)", "The worst sensor at each moment on the Dyson scale: 0–1 Good, 1–2 Moderate, " +
                         "2–3 Bad and so on. The higher the line, the worse the air.")
-                    Bullet("Time in air quality class (Reports)", "The share of the day each Dyson tier (or IJP class) lasted.")
+                    Bullet("Time in air quality class (Reports)", "The share of the day each Dyson tier (or index class) lasted.")
                     Bullet("Main pollutant (Reports)", "Which sensor was the worst one most often.")
                     Bullet("Daily PM2.5 (Month)", "One square per day, coloured by that day's average PM2.5. Tap a day to open it.")
                     Bullet("Daily rhythm (Month)", "Weekday × hour: the average of the chosen sensor at each hour of each " +
@@ -169,6 +171,8 @@ fun DataGuideScreen(onClose: () -> Unit, modifier: Modifier = Modifier) {
                     Bullet("HCHO", "Formaldehyde (furniture, glues), in mg/m³.")
                     Bullet("Tier", "Dyson's air quality class: Good, Moderate, Bad, Very bad, Extremely poor, Hazardous.")
                     Bullet("IJP", "Indeks Jakości Powietrza, the Polish air quality index from 0 (Very good) to 6 (Hazardous).")
+                    Bullet("European index", "The European Environment Agency's index, from Good to Extremely poor (bands revised in 2024).")
+                    Bullet("AQI", "The US EPA's Air Quality Index, from Good to Hazardous (breakpoints from May 2024).")
                 }
                 GuideCard(Icons.Rounded.Build, "Predictions", "Filter, water tank, deep clean", open == "predict", { toggle("predict") }) {
                     Bullet("Filter", "The purifier reports filter life in 1 % steps. The app measures how many running hours " +
@@ -183,6 +187,8 @@ fun DataGuideScreen(onClose: () -> Unit, modifier: Modifier = Modifier) {
                 }
                 GuideCard(Icons.Rounded.Link, "Data sources", "Websites of everything the app uses", open == "links", { toggle("links") }) {
                     SourceLink("GIOŚ — outdoor air & IJP index", "powietrze.gios.gov.pl", "https://powietrze.gios.gov.pl/pjp/home")
+                    SourceLink("EEA — European air quality index", "airindex.eea.europa.eu", "https://airindex.eea.europa.eu/AQI/index.html")
+                    SourceLink("EPA AirNow — US AQI", "airnow.gov", "https://www.airnow.gov/aqi/aqi-basics/")
                     SourceLink("Open-Meteo — weather forecast", "open-meteo.com", "https://open-meteo.com")
                     SourceLink("Open-Meteo — air-quality forecast", "open-meteo.com/en/docs/air-quality-api", "https://open-meteo.com/en/docs/air-quality-api")
                     SourceLink("Copernicus CAMS — European air-quality model", "atmosphere.copernicus.eu", "https://atmosphere.copernicus.eu")
@@ -449,9 +455,9 @@ private fun HouseVsSkyDrawing() {
                 listOf(Icons.Rounded.WaterDrop to "85 %", Icons.Rounded.Air to "6 km/h"), null)
             InsideRow(inside, null, compareToOutside(inside, outside))
         }
-        Text("Inside ${ijpLabel(inside)}, outside ${ijpLabel(outside)}: airing now would make the air worse.",
+        Text("Inside ${airLabel(inside)}, outside ${airLabel(outside)}: airing now would make the air worse.",
             style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
     }
 }
 
-private fun ijpLabel(pm25: Double): String = IJP_LEVELS[ijpClassPm25(pm25)].label.substringAfter("· ").lowercase()
+private fun airLabel(pm25: Double): String = AppSettings.airScale.pm25Level(pm25).name.lowercase()

@@ -81,7 +81,7 @@ class QuickTilesTest {
             power, fanSpeed, filterPct, waterCode == "NONE", device, battery, false,
         )
         val today = DayStats(
-            0, 1, true, 90.0, emptyList(), emptyList(), null, emptyMap(), emptyMap(), emptyMap(), null, 0.0,
+            0, 1, true, 90.0, emptyList(), emptyMap(), null, emptyMap(), emptyMap(), emptyMap(), null, 0.0,
             null, null, minutesAbove, emptyList(),
         )
         return TileInputs(
