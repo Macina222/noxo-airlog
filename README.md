@@ -1,6 +1,6 @@
 # Noxo AirLog
 
-An **Android app for Dyson air purifiers**: monitoring, analysing and predicting maintenance of the **Dyson Purifier Humidify+Cool Formaldehyde (PH04)**, fed by a small always-on collector that logs the purifier over local MQTT. Current version: **[1.1](https://github.com/Macina222/noxo-airlog/releases/latest)**. Not affiliated with or endorsed by Dyson; "Dyson" is used only to say which devices it works with.
+An **Android app for Dyson air purifiers**: monitoring, analysing and predicting maintenance of the **Dyson Purifier Humidify+Cool Formaldehyde (PH04)**, fed by a small always-on collector that logs the purifier over local MQTT. Current version: **[1.2](https://github.com/Macina222/noxo-airlog/releases/latest)**. Not affiliated with or endorsed by Dyson; "Dyson" is used only to say which devices it works with.
 
 ## Supported purifiers
 
@@ -26,14 +26,18 @@ You can make it later with `setup.py --report`. Details: [docs/collector-setup.m
   <img src="img/android/spikes.png" width="32%" alt="Spikes with suspected cause">
   <img src="img/android/reports.png" width="32%" alt="Daily report">
 </p>
+<p align="center">
+  <img src="img/android/widgets.png" width="97%" alt="Home screen widgets: Right now, Daily report, Purifier state, Good today">
+</p>
 
 - **Now** — overall air quality with a 6 h severity chart, user-chosen **Quick tiles** (water tank, filter, outside air, airing window, …), temperature and humidity comfort, five sensors with 6 h sparklines.
-- **Outside** — indoor vs outdoor air (GIOŚ station + Open-Meteo), 12 h forecast in Polish air-quality-index colours, the best time to air the flat, storm / wind / smog warnings.
+- **Outside** — indoor vs outdoor air (GIOŚ station + Open-Meteo), 12 h forecast in the colours of the air quality index you choose (Polish, European or US), the best time to air the flat, storm / wind / smog warnings.
 - **State** — a quick look at what needs attention, purifier settings at a glance and maintenance predictions for the filter, water tank and deep clean. After the tank goes back in, the app asks **"Water tank filled?"** (also as a push notification), so the water-tank prediction knows about every refill.
-- **Charts** — the full history kept on the phone (6 h – 7 days), touch to read values, min / avg / P95 / max, and **pollution spikes with a suspected cause** (your note, cooking, cleaning, an open window, sprays) marked as ongoing or past. Tap a spike to **Confirm** the cause or pick **Something else**; your answer is saved on the collector.
-- **Reports** — day, week and month: score vs the previous period, takeaways, time in each air-quality class (Dyson or Polish IJP), routine heatmap, calendar, pollution episodes and recovery time.
+- **Charts** — the full history kept on the phone (6 h – 7 days, or your own date range), touch to read values, min / avg / P95 / max, and **pollution spikes with a suspected cause** (your note, cooking, cleaning, an open window, sprays) marked as ongoing or past. Tap a spike to **Confirm** the cause or pick **Something else**; your answer is saved on the collector.
+- **Reports** — day, week and month: score vs the previous period, takeaways, time in each air-quality class (Dyson, or the Polish, European or US index), routine heatmap, calendar, pollution episodes and recovery time.
+- **Home screen widgets** — Right now (everything or one sensor), Purifier state, Good today and Daily report (enlarge it for the takeaways). They refresh about every 30 minutes, or at once with their refresh button.
 - **Push notifications** (optional, via [ntfy](https://ntfy.sh)) from the collector: air above your limits, empty water tank, filter, storm / wind / smog warnings, the best time to air, a collector gone silent. Set up with `setup.py --notify`.
-- Material 3 Expressive, swipe between tabs, predictive back, works offline from its local copy.
+- Material 3 Expressive in your wallpaper's colours or Noxo violet, swipe between tabs, predictive back, works offline from its local copy.
 
 The app reads the collector's REST API (`collector/api.py`) over Tailscale. **Install:** download the APK from the latest [release](https://github.com/Macina222/noxo-airlog/releases/latest) and open it on the phone (Android 12+, allow installing from that app when asked), or build it from `android/` in Android Studio. On first launch it guides you through setting up the collector ([docs/collector-setup.md](docs/collector-setup.md)).
 No purifier or collector yet? Tap **Try the demo** on the first screen: every tab runs on two weeks of sample data from a real purifier, with a DEMO MODE bar and an Exit button that leaves no trace.

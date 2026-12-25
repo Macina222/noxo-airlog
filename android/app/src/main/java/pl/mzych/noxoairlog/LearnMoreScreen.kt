@@ -113,8 +113,8 @@ fun LearnMoreScreen(
                             "GitHub (MIT licence).") { PrivacyVisual() }
                     else -> FeatureCard(Icons.Rounded.AutoAwesome, "Made for your phone, your way",
                         "Material 3 Expressive with colours from your wallpaper and a dark theme. Your own alert " +
-                            "limits (with WHO guidance), your own Quick tiles. The collector runs on an old phone, " +
-                            "a Raspberry Pi or a computer.") { YourWayVisual(finish, if (collectorSet) "Done" else "Set up", onTryDemo) }
+                            "limits (with WHO guidance), your own Quick tiles, widgets for your home " +
+                            "screen. The collector runs on an old phone, a Raspberry Pi or a computer.") { YourWayVisual(finish, if (collectorSet) "Done" else "Set up", onTryDemo) }
                 }
             }
             Row(
