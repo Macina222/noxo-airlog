@@ -14,6 +14,10 @@ from urllib.parse import parse_qs, urlparse
 
 PORT = 8000
 
+# Sent in /api/now. Raise by 1 when the app needs something new from the collector files, together with
+# MIN_COLLECTOR_API in the app's data/DysonApi.kt: older collectors then get the app's "Update the collector" pop-up.
+API_VERSION = 1
+
 # Where to look for env.csv. $DYSON_DATA_DIR (set by run.py --data-dir) wins; ~/DysonData is the
 # default on a Raspberry Pi / laptop, ~/storage/shared/DysonData on a Termux phone (see logger.py).
 CANDIDATES = [
@@ -415,6 +419,7 @@ def build_now_payload() -> dict:
         auto_off_h = round((last["ts"] - off_since).total_seconds() / 3600.0, 1)
 
     return {
+        "api_version": API_VERSION,
         "timestamp": last["ts"].isoformat(),
         "timestamp_display": last["ts"].strftime("%d %b %Y, %H:%M"),
         "age_seconds": age_sec,

@@ -185,3 +185,42 @@ tap **Test connection**. `http://` and port `8000` are added for you.
 
 Not connecting? Check that Tailscale is on, on both devices, and that the collector is running
 (`systemctl --user status dyson-collector` on Linux, the `logs` folder in `~/DysonData`, or `~/logger.log` on a phone).
+
+## Update the collector
+
+The app and the collector are updated separately. When the app needs newer collector files, it shows
+**Update the collector**. Your history (`env.csv`), purifier settings and notification settings stay as they are.
+
+First get the new files (Termux, a terminal, or PowerShell on Windows):
+
+```bash
+cd ~/noxo-airlog
+git pull
+```
+
+Installed from the ZIP? Download it again (**Code → Download ZIP**) and unpack it over the old `noxo-airlog` folder.
+
+Then restart the collector:
+
+**Android phone**
+
+```bash
+bash ~/noxo-airlog/collector/start.sh
+```
+
+**Raspberry Pi / Linux**
+
+```bash
+systemctl --user restart dyson-collector
+```
+
+**macOS**
+
+```bash
+launchctl kickstart -k gui/$(id -u)/pl.mzych.noxoairlog.collector
+```
+
+**Windows**: restart the computer and log in.
+
+Without autostart: stop `run.py` with Ctrl+C and start it again. The pop-up goes away once the app reads the
+updated collector.

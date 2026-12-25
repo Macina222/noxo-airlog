@@ -69,6 +69,11 @@ class CsvTest(unittest.TestCase):
         for n in (1, 7, 59, 60):
             self.assertEqual(api.load_rows(max_rows=n), full[-n:], f"max_rows={n}")
 
+    def test_now_has_the_api_version(self):
+        self.write(row(0))
+        with mock.patch.object(api, "read_battery", return_value={}):
+            self.assertEqual(api.build_now_payload()["api_version"], api.API_VERSION)
+
     def test_broken_line_does_not_fail_readers(self):
         self.write(row(0) + "2026-12-0")
         self.assertEqual(len(api.load_rows()), 1)

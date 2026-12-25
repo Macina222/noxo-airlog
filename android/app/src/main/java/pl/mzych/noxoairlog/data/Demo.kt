@@ -74,7 +74,8 @@ object Demo {
 
     fun shiftNow(json: JSONObject, newest: Long, zone: ZoneId): JSONObject {
         val at = Instant.ofEpochSecond(newest).atZone(zone)
-        return json.put("age_seconds", 0)
+        return json.put("api_version", MIN_COLLECTOR_API)   // the demo is never "too old"
+            .put("age_seconds", 0)
             .put("timestamp", at.toOffsetDateTime().toString())
             .put("timestamp_display", at.format(DateTimeFormatter.ofPattern("dd MMM yyyy, HH:mm", Locale.ENGLISH)))
     }

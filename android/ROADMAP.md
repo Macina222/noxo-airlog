@@ -276,7 +276,10 @@ Do zrobienia przed tym terminem:
    i skoków starszych niż 7 dni.
 
 ### Wersja 1.2 — aktualizacja collectora (zapisane 11 grudnia 2026)
-1. **Pop-up, gdy APK wymaga nowszego collectora**: poinformować użytkownika i zaproponować instrukcję aktualizacji.
+1. ✅ **Pop-up, gdy APK wymaga nowszego collectora** (25 grudnia 2026): `API_VERSION` w `api.py` → `api_version`
+   w `/api/now`, porównywane z `MIN_COLLECTOR_API` (`data/DysonApi.kt`); brak pola = stary collector. „Later” chowa
+   pop-up do następnego startu, „How to update” otwiera „Update the collector” w `docs/collector-setup.md`. Pierwotny
+   opis: poinformować użytkownika i zaproponować instrukcję aktualizacji.
    Dziś jest tylko wyjątek `CollectorTooOld` przy 404/405/501 (`data/DysonApi.kt`); potrzebny numer wersji z collectora,
    np. w `/api/now`.
 2. **Może: aktualizacja collectora z poziomu aplikacji** (pobranie i wysłanie nowych plików, jak `deploy.sh`).

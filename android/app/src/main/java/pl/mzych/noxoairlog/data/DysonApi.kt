@@ -8,6 +8,12 @@ import java.net.URL
 
 // The collector's address comes from Settings (AppSettings.collectorUrl).
 
+/**
+ * Oldest API_VERSION (collector/api.py) this app works fully with; older ones get the "Update the collector" pop-up.
+ * Collectors from before 1.2 send no version, which counts as 0.
+ */
+const val MIN_COLLECTOR_API = 1
+
 /** One pollutant reading, e.g. PM2.5 = 16 µg/m³ (Good). */
 data class Pollutant(
     val key: String,          // "pm25", "pm10", "voc", "nox", "hcho" — same keys as /api/history
@@ -40,6 +46,7 @@ data class NowData(
     val device: DeviceState,
     val collectorBatteryPct: Int?,     // the collector phone's battery (Termux:API), null if unknown
     val collectorPlugged: Boolean?,
+    val collectorTooOld: Boolean = false,   // its api_version is below MIN_COLLECTOR_API
 )
 
 /** Purifier settings and maintenance counters for the State tab (the "state" block of /api/now). */
@@ -138,7 +145,7 @@ suspend fun fetchUserNotes(): List<UserNote> = withContext(Dispatchers.IO) {
         .sortedBy { it.t }
 }
 
-private fun parseNow(json: JSONObject): NowData {
+internal fun parseNow(json: JSONObject): NowData {
     if (json.has("error")) error(json.getString("error"))
 
     val aqi = json.getJSONObject("aqi")
@@ -195,6 +202,7 @@ private fun parseNow(json: JSONObject): NowData {
         ),
         collectorBatteryPct = json.optJSONObject("collector")?.let { if (it.has("battery_pct") && !it.isNull("battery_pct")) it.getInt("battery_pct") else null },
         collectorPlugged = json.optJSONObject("collector")?.let { if (it.has("plugged")) it.getBoolean("plugged") else null },
+        collectorTooOld = json.optInt("api_version") < MIN_COLLECTOR_API,
     )
 }
 

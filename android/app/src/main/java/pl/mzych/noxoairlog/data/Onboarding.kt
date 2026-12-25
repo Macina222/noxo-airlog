@@ -31,11 +31,14 @@ data class GuideStep(
 const val REPO_URL = "https://github.com/Macina222/noxo-airlog"
 private const val DOC_URL = "$REPO_URL/blob/main/docs/collector-setup.md"
 
-/** Every anchor the guide links to; docs/collector-setup.md must have a heading for each. */
+/** Section the "Update the collector" pop-up opens. */
+const val UPDATE_ANCHOR = "update-the-collector"
+
+/** Every anchor the app links to; docs/collector-setup.md must have a heading for each. */
 val GUIDE_ANCHORS = setOf(
     "supported-purifiers", "choose-the-collector-device", "what-you-need", "install-android-phone", "install-raspberry-pi",
     "install-computer", "connect-your-purifier", "reserve-the-purifiers-ip", "start-automatically", "notifications",
-    "home-location", "connect-the-app",
+    "home-location", "connect-the-app", UPDATE_ANCHOR,
 )
 
 /**

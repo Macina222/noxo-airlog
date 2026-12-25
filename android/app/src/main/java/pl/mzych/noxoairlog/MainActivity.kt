@@ -174,6 +174,8 @@ fun DysonApp(linkedTab: AppTab? = null, onLinkOpened: () -> Unit = {}) {
     var betaNoticeClosed by rememberSaveable { mutableStateOf(false) }
     // Opened from the flask button in the header, at any time.
     var betaNoticeOpen by rememberSaveable { mutableStateOf(false) }
+    // "Update the collector" pop-up: "Later" hides it until the next app start.
+    var updateNoticeClosed by rememberSaveable { mutableStateOf(false) }
     fun guideStepBack() {
         if (guideSingle || guideStep == 0) guideOpen = false
         else if (guideJumpedFrom >= 0 && guideStep == guideSteps(AppSettings.onboardingDevice).lastIndex) {
@@ -273,6 +275,10 @@ fun DysonApp(linkedTab: AppTab? = null, onLinkOpened: () -> Unit = {}) {
                 betaNoticeClosed = true
                 betaNoticeOpen = false
             })
+        } else if (nowModel.data?.collectorTooOld == true && AppSettings.collectorSet && !AppSettings.demoMode &&
+            !guideOpen && !learnMoreOpen && !updateNoticeClosed
+        ) {
+            CollectorUpdateDialog(onClose = { updateNoticeClosed = true })
         }
         AnimatedVisibility(
             visible = settingsOpen,
