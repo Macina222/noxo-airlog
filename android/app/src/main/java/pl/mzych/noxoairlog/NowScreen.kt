@@ -152,7 +152,7 @@ class NowModel(private val context: Context) {
         } catch (e: CancellationException) {
             throw e
         } catch (e: CollectorTooOld) {
-            return "Update the collector to answer: copy the new collector files to it (setup guide)."
+            return "Update the collector to answer (see \"Update the collector\" in the setup guide on GitHub)."
         } catch (e: Exception) {
             return "Couldn't reach the collector — try again."
         }

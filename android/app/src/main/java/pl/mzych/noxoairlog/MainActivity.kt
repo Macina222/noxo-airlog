@@ -414,7 +414,7 @@ private fun MainTabs(
                         label = { Text("Early") },
                         leadingIcon = { Icon(Icons.Rounded.Science, contentDescription = null, modifier = Modifier.size(18.dp)) },
                         shape = CircleShape,
-                        modifier = Modifier.padding(start = 12.dp).semantics { contentDescription = "First release: notice from the author" },
+                        modifier = Modifier.padding(start = 12.dp).semantics { contentDescription = "Early version: notice from the author" },
                     )
                 },
                 actions = {

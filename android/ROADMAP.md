@@ -1,6 +1,6 @@
 # Aplikacja Android — plan kolejnych funkcji
 
-Stan na 18 grudnia 2026. Każdy krok jest mały: po każdym da się uruchomić aplikację (▶ Run) i zobaczyć efekt.
+Stan na 25 grudnia 2026 (wersja 1.2). Każdy krok jest mały: po każdym da się uruchomić aplikację (▶ Run) i zobaczyć efekt.
 Zasada danych („podejście C”): proste statystyki liczy Kotlin z lokalnej historii (`HistoryStore`),
 złożone rzeczy z dawnego dashboardu (usuniętego 11 grudnia 2026) przenosimy dopiero, gdy są naprawdę potrzebne.
 
@@ -9,10 +9,11 @@ złożone rzeczy z dawnego dashboardu (usuniętego 11 grudnia 2026) przenosimy d
 | Zakładka / element | Zawartość |
 |---|---|
 | **Now** | Karta jakości powietrza (buźka + ikona dominującego czynnika + wykres „Severity · 6 h”), Quick tiles (0–3 kafelki wybrane przez użytkownika), temperatura i wilgotność z paskiem komfortu, 5 czujników z wykresem z 6 h. Szkielet podczas ładowania, dane trzymane między zakładkami. |
-| **Outside** ☁ | Ikona w pigułce = pogoda teraz (chmurka, zanim przyjdzie prognoza). Domek vs kształt pogody w kolorach IJP, 12 h prognozy z oknem wietrzenia, porady (burza, wiatr, deszcz, smog). Lokalizacja mieszkania w Settings. |
+| **Outside** ☁ | Ikona w pigułce = pogoda teraz (chmurka, zanim przyjdzie prognoza). Powietrze na zewnątrz i w domu w kolorach wybranego indeksu (IJP / europejski / US), 12 h prognozy z oknem wietrzenia, porady (burza, wiatr, deszcz, smog). Lokalizacja mieszkania w Settings. |
 | **State** | 7 ustawień oczyszczacza + przewidywania filtra, zbiornika i głębokiego czyszczenia (zgodne z dashboardem, `Predictions.kt`). |
-| **Charts** | Pełna historia z lokalnej kopii, zakresy 6 h – 7 dni, odczyt po dotknięciu, min/średnia/P95/max, skoki z podejrzaną przyczyną. |
+| **Charts** | Pełna historia z lokalnej kopii, zakresy 6 h – 7 dni albo własne daty, odczyt po dotknięciu, min/średnia/P95/max, skoki z podejrzaną przyczyną. |
 | **Reports** | Raport dzienny (Day): wynik dnia, takeaways, KPI, wykresy kołowe, pasek doby, porównanie z poprzednim dniem. Raport tygodniowy (Week). Raport miesięczny (Month): kalendarz, rytm dnia, IJP, epizody. |
+| **Widżety** | Right now, Purifier state, Good today, Daily report; co 30 min i przyciskiem. |
 | **Settings** (⚙ w prawym górnym rogu) | Gotowe (etap 1). |
 
 ## Etap 1 — Settings ✅ (2 grudnia 2026)

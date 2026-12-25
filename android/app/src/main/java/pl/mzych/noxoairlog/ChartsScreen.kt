@@ -342,7 +342,7 @@ fun ChartsScreen(modifier: Modifier = Modifier, scroll: ScrollState = rememberSc
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: CollectorTooOld) {
-                        "Update the collector to add notes: copy the new collector files to it (setup guide)."
+                        "Update the collector to add notes (see \"Update the collector\" in the setup guide on GitHub)."
                     } catch (e: Exception) {
                         "Couldn't reach the collector — try again."
                     }

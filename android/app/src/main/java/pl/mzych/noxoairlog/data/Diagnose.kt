@@ -55,12 +55,12 @@ private fun checkCollectorApi(): Pair<CheckResult, JSONObject?> {
         try { JSONObject(c.inputStream.bufferedReader().use { it.readText() }) } finally { c.disconnect() }
     } catch (e: Exception) {
         return CheckResult("Collector API", CheckStatus.FAIL, "Unreachable (${e.message ?: e.javaClass.simpleName})",
-            "In Termux on the collector phone run: ~/start.sh") to null
+            "Check that the collector is on and running, and that Tailscale is connected on it. Restarting it often helps.") to null
     }
     val ms = (System.nanoTime() - t0) / 1_000_000
     if (payload.has("error")) {
         return CheckResult("Collector API", CheckStatus.FAIL, "API error: ${payload.getString("error")}",
-            "Verify ~/env.csv points to /sdcard/DysonData/env.csv in Termux.") to null
+            "Check on the collector that logger.py is running and env.csv is in the DysonData folder.") to null
     }
 
     val age = payload.optInt("age_seconds", 99999)
@@ -77,10 +77,10 @@ private fun checkCollectorApi(): Pair<CheckResult, JSONObject?> {
     val name = "Collector API & MQTT"
     val result = when {
         age > 300 -> CheckResult(name, CheckStatus.FAIL,
-            "API up, but data is STALE (${age / 60} min old) — logger.py or Dyson MQTT stopped",
-            "Check Termux logger.py and that the collector phone is on home Wi-Fi.")
+            "API up, but data is STALE (${age / 60} min old) — logger.py or the purifier stopped sending",
+            "Restart the purifier (unplug it for 30 seconds), then check that the collector is on your home network.")
         age > 120 || alerts.isNotEmpty() -> CheckResult(name, CheckStatus.WARN, detail,
-            if (alerts.isNotEmpty()) "Check the Dyson water tank / filter." else "Verify the 1-minute logger interval.")
+            if (alerts.isNotEmpty()) "Check the water tank, filter or deep clean." else "Verify the 1-minute logger interval.")
         else -> CheckResult(name, CheckStatus.OK, detail)
     }
     return result to payload
@@ -91,10 +91,10 @@ private fun checkCollectorPower(payload: JSONObject?): CheckResult {
     val name = "Collector battery"
     if (payload == null) return CheckResult(name, CheckStatus.SKIP, "Skipped (collector API unreachable)")
     val bat = payload.optJSONObject("collector")
-        ?: return CheckResult(name, CheckStatus.WARN, "Collector API does not report battery yet", "Deploy the new api.py: ./deploy.sh")
+        ?: return CheckResult(name, CheckStatus.WARN, "Collector API does not report battery yet", "Update the collector (see the setup guide on GitHub).")
     if (bat.has("error")) {
         return CheckResult(name, CheckStatus.WARN, bat.getString("error"),
-            "Install the Termux:API app and run `pkg install termux-api` in Termux.")
+            "On an Android collector: install the Termux:API app and run `pkg install termux-api` in Termux.")
     }
     val pct = if (bat.isNull("battery_pct")) null else bat.optInt("battery_pct")
     val plugged = bat.optBoolean("plugged")

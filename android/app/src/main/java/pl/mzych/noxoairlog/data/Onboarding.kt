@@ -197,8 +197,8 @@ fun guideSteps(device: CollectorDevice?): List<GuideStep> {
             StepId.HOME_LOCATION, "Home location",
             "The Outside tab shows outdoor air and weather for this place — and when it's a good time to air the " +
                 "flat. Use this phone's location while you're at home, or search for your town.",
-            note = "Only approximate coordinates go to Open-Meteo and GIOŚ (weather and air quality), and only " +
-                "the town name you type goes to the search. You can change it later in Settings.",
+            note = "Only approximate coordinates go to Open-Meteo (weather and air quality), and only the town name " +
+                "you type goes to its search. GIOŚ (Polish stations) sees only which stations the app asks for. You can change it later in Settings.",
             anchor = "home-location",
             optional = true,
         ),

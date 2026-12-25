@@ -726,7 +726,7 @@ private fun ComfortSection() {
 @Composable
 private fun ThresholdSection() {
     SettingsCard(Icons.Rounded.NotificationsActive, "Alert thresholds",
-        "Dashed limit lines and \"Above limit\" time in Charts.") {
+        "Limit lines, spikes and time above the limit in Charts and Reports.") {
         THRESHOLD_FIELDS.chunked(2).forEach { pair ->
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 pair.forEach { (key, label, unit) -> ThresholdField(key, label, unit, Modifier.weight(1f)) }

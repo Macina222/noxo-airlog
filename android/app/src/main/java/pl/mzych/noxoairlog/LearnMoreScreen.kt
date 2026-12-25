@@ -108,11 +108,12 @@ fun LearnMoreScreen(
                             "the app is closed.", example = true) { TilesVisual() }
                     3 -> FeatureCard(Icons.Rounded.Shield, "Privacy first, open source",
                         "Your Dyson password is sent only to Dyson, once, during setup — it is never saved. After " +
-                            "that everything stays on your home network: no Noxo AirLog server, no analytics. " +
+                            "that your readings stay on your own devices: no Noxo AirLog server, no analytics. Weather and outdoor " +
+                            "air come from Open-Meteo and GIOŚ, for an approximate location. " +
                             "Optional notifications go through ntfy.sh under a private topic. All the code is on " +
                             "GitHub (MIT licence).") { PrivacyVisual() }
                     else -> FeatureCard(Icons.Rounded.AutoAwesome, "Made for your phone, your way",
-                        "Material 3 Expressive with colours from your wallpaper and a dark theme. Your own alert " +
+                        "Material 3 Expressive with colours from your wallpaper or Noxo violet, and a dark theme. Your own alert " +
                             "limits (with WHO guidance), your own Quick tiles, widgets for your home " +
                             "screen. The collector runs on an old phone, a Raspberry Pi or a computer.") { YourWayVisual(finish, if (collectorSet) "Done" else "Set up", onTryDemo) }
                 }

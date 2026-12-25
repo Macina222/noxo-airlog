@@ -127,7 +127,7 @@ fun DataGuideScreen(onClose: () -> Unit, modifier: Modifier = Modifier) {
                         "scales it by how far it is from the live GIOŚ reading (at most ×0.5 – ×2).")
                     Bullet("Scales", "Dyson tiers as in the MyDyson app (Good → Hazardous), the WHO 2021 guidelines, and an " +
                         "air quality index on the Outside tab and in reports: Polish (IJP), European or US (AQI), chosen in " +
-                        "Settings → General. The European and US ones count only PM2.5 and PM10, because the purifier gives VOC " +
+                        "Settings → General. The Polish one also rates VOC, NO₂ and formaldehyde, with this app's own limits, not official ones. The European and US ones count only PM2.5 and PM10, because the purifier gives VOC " +
                         "and NO₂ as Dyson's own index. The app applies them to single readings; the official US index uses 24 h " +
                         "averages, so the two can differ.")
                 }
@@ -139,10 +139,10 @@ fun DataGuideScreen(onClose: () -> Unit, modifier: Modifier = Modifier) {
                     SubTitle("Spikes and their suspected cause")
                     SpikeDrawing()
                     Para("A spike is a stretch where a sensor stayed above your limit (Settings → Alert thresholds) for at least " +
-                        "2 readings. The app then guesses a cause from what else changed: your own note first; cooking when " +
+                        "2 readings. The app then guesses a cause from what else changed: your own answer first (Confirm or Something else on the spike); cooking when " +
                         "VOC and PM2.5 rise together; cleaning when PM10 rises much more than PM2.5 (coarse dust); an open " +
                         "window when the temperature drops fast with humidity or VOC; sprays when only VOC jumps. " +
-                        "It is a guess, so it says \"suspected\".")
+                        "It is a guess, so it says \"Likely\".")
                     SubTitle("Weekly report: typical levels")
                     WeeklyBarDrawing()
                     Para("The dot is the median: half the week was below it, so it is a typical moment. The bar ends at P95, " +
@@ -182,7 +182,7 @@ fun DataGuideScreen(onClose: () -> Unit, modifier: Modifier = Modifier) {
                         "lasts (24 h until it has seen one), then divides what is left by how much it misted in the last " +
                         "24 h. It shows a part of the day, not an exact time, because it is a prediction.")
                     Bullet("Deep clean", "The purifier counts down misting hours to its next deep clean; the app turns that " +
-                        "into a date using how many hours a day it has misted since the last deep clean.")
+                        "into a date from how fast that counter has gone down since the last deep clean.")
                     Para("Tap a prediction card on the State tab to see how it is worked out, with your own numbers.")
                 }
                 GuideCard(Icons.Rounded.Link, "Data sources", "Websites of everything the app uses", open == "links", { toggle("links") }) {
@@ -408,7 +408,7 @@ private fun SpikeDrawing() {
                 .padding(horizontal = 10.dp, vertical = 4.dp),
         ) {
             Icon(Icons.Rounded.Restaurant, contentDescription = null, tint = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.size(16.dp))
-            Text("Cooking (suspected): VOC rose too", style = MaterialTheme.typography.labelMedium,
+            Text("Likely cooking: VOC rose too", style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.padding(start = 6.dp))
         }
     }

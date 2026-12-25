@@ -174,8 +174,8 @@ and the location can be changed in `~/notify_config.json`.
 
 *Optional, in the app.* The Outside tab shows outdoor air and weather (and the best time to air the flat) for your
 home. In the guide or in **Settings → Home location**, tap **Use my current location** while you're at home, or
-search for your town. Only approximate coordinates go to Open-Meteo and GIOŚ (the Polish air-quality network), and
-only the town name you type goes to the Open-Meteo search. Until you set it, Warsaw is used.
+search for your town. Only approximate coordinates go to Open-Meteo (weather and air quality), and only the town
+name you type goes to its search. GIOŚ (the Polish air-quality network) sees only which stations the app asks for. Until you set it, Warsaw is used.
 
 ## Connect the app
 
