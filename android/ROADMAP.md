@@ -302,7 +302,7 @@ Do zrobienia przed tym terminem:
      rozmiarze takeaways). Każdy z godziną ostatniego odczytu; dotknięcie otwiera właściwą zakładkę.
 
 ### ⚠️ DO ZROBIENIA PRZED 1.3 — poprawki z audytu repo (25 grudnia 2026)
-Decyzja użytkownika: wszystkie poniższe przed pracą nad 1.3. Numery jak w raporcie z audytu.
+Decyzja użytkownika: wszystkie poniższe przed pracą nad 1.3. Numery 1–12 jak w raporcie z audytu.
 
 **Najpierw:**
 1. **Logger po jednym błędzie przestaje zapisywać** (`collector/logger.py`, `on_message` / `write_row`): wyjątek (np. pełny
@@ -341,7 +341,12 @@ Decyzja użytkownika: wszystkie poniższe przed pracą nad 1.3. Numery jak w rap
     po zapisie pliku z hasłem; „VOC (LZO)” w angielskiej aplikacji (`LABELS` w `api.py`, `PLACEHOLDER_POLLUTANTS` w `NowScreen.kt`,
     potem przebudować dane demo).
 
-Wdrożenie: 1, 4, 7 i część 13 trafiają na kolektor przez `./deploy.sh`; 2, 3, 5, 6, 10 i 12 do użytkowników dopiero z nowym APK.
+**Widżety:**
+14. **Kliknięcie widżetu ma go jednocześnie odświeżać** (prośba użytkownika, 26 grudnia 2026). Dziś dotknięcie tylko otwiera
+    zakładkę (`AirLogWidget.Frame` w `widget/Widgets.kt`), a odświeża osobny przycisk. → Po dotknięciu otworzyć zakładkę
+    i wywołać `refreshWidgetsNow`.
+
+Wdrożenie: 1, 4, 7 i część 13 trafiają na kolektor przez `./deploy.sh`; 2, 3, 5, 6, 10, 12 i 14 do użytkowników dopiero z nowym APK.
 
 ### Wersja 1.3 — sterowanie oczyszczaczem (zapisane 25 grudnia 2026)
 Najpierw lista „DO ZROBIENIA PRZED 1.3” powyżej.
