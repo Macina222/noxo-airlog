@@ -1,4 +1,4 @@
-import csv, json, os, signal, sys, time
+import csv, json, os, signal, sys, time, traceback
 from datetime import datetime, timezone
 import paho.mqtt.client as mqtt
 
@@ -126,12 +126,20 @@ def on_disconnect(cl, ud, flags, rc, props=None):
     print(now(), "disconnected:", rc, flush=True)
 
 def on_message(cl, ud, msg):
+    # An exception here would end only paho's network thread: the process would stay alive, saving nothing,
+    # and never be restarted. So end the process; start.sh / run.py start it again after 10 s.
+    try:
+        process_message(msg)
+    except Exception:
+        traceback.print_exc()
+        os._exit(1)
+
+def process_message(msg):
     try:
         j = json.loads(msg.payload)
     except ValueError:
         return
-    # A message without "msg" would put a None key in seen_msgs; json.dump(sort_keys) then raises,
-    # and paho ends its network thread while this process stays alive, so nothing restarts it.
+    # A message without "msg" would put a None key in seen_msgs; json.dump(sort_keys) then raises.
     if not isinstance(j, dict) or not j.get("msg"):
         return
     m = j["msg"]
@@ -154,29 +162,30 @@ def on_message(cl, ud, msg):
     elif m == "ENVIRONMENTAL-CURRENT-SENSOR-DATA":
         write_row(str(j.get("time", ""))[:19] + "Z", j.get("data", {}))
 
-cl = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, protocol=mqtt.MQTTv311)
-cl.username_pw_set(serial, cfg["pw"])
-cl.on_connect, cl.on_disconnect, cl.on_message = on_connect, on_disconnect, on_message
-cl.reconnect_delay_set(min_delay=10, max_delay=120)
+if __name__ == "__main__":
+    cl = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, protocol=mqtt.MQTTv311)
+    cl.username_pw_set(serial, cfg["pw"])
+    cl.on_connect, cl.on_disconnect, cl.on_message = on_connect, on_disconnect, on_message
+    cl.reconnect_delay_set(min_delay=10, max_delay=120)
 
-stop = False
-def handle(*a):
-    global stop
-    stop = True
-signal.signal(signal.SIGTERM, handle)
-signal.signal(signal.SIGINT, handle)
+    stop = False
+    def handle(*a):
+        global stop
+        stop = True
+    signal.signal(signal.SIGTERM, handle)
+    signal.signal(signal.SIGINT, handle)
 
-cl.connect_async(cfg["host"], 1883, 60)
-cl.loop_start()
-while not stop:
-    if cl.is_connected():
-        cl.publish(f"{root}/{serial}/command", json.dumps(
-            {"msg": "REQUEST-PRODUCT-ENVIRONMENT-CURRENT-SENSOR-DATA", "time": now()}))
-        cl.publish(f"{root}/{serial}/command", json.dumps(
-            {"msg": "REQUEST-CURRENT-FAULTS", "time": now()}))
-    for _ in range(INTERVAL):
-        if stop:
-            break
-        time.sleep(1)
-cl.disconnect()
-cl.loop_stop()
+    cl.connect_async(cfg["host"], 1883, 60)
+    cl.loop_start()
+    while not stop:
+        if cl.is_connected():
+            cl.publish(f"{root}/{serial}/command", json.dumps(
+                {"msg": "REQUEST-PRODUCT-ENVIRONMENT-CURRENT-SENSOR-DATA", "time": now()}))
+            cl.publish(f"{root}/{serial}/command", json.dumps(
+                {"msg": "REQUEST-CURRENT-FAULTS", "time": now()}))
+        for _ in range(INTERVAL):
+            if stop:
+                break
+            time.sleep(1)
+    cl.disconnect()
+    cl.loop_stop()

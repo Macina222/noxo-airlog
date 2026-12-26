@@ -305,7 +305,7 @@ Do zrobienia przed tym terminem:
 Decyzja użytkownika: wszystkie poniższe przed pracą nad 1.3. Numery 1–12 jak w raporcie z audytu.
 
 **Najpierw:**
-1. **Logger po jednym błędzie przestaje zapisywać** (`collector/logger.py`, `on_message` / `write_row`): wyjątek (np. pełny
+1. ✅ (26 grudnia 2026) **Logger po jednym błędzie przestaje zapisywać** (`collector/logger.py`, `on_message` / `write_row`): wyjątek (np. pełny
    dysk) kończy wątek paho, a proces żyje, więc pętla w `start.sh` go nie restartuje. Potwierdzone na sztucznym brokerze.
    → Złapać każdy wyjątek w `on_message`, wypisać go i `os._exit(1)`.
 2. **Dane aplikacji mogą trafić do kopii Google** (`AndroidManifest.xml`, `res/xml/data_extraction_rules.xml` to pusty szablon),
@@ -325,7 +325,7 @@ Decyzja użytkownika: wszystkie poniższe przed pracą nad 1.3. Numery 1–12 ja
    „No ntfy topic configured”. → Przy błędzie składni wypisać nazwę pliku i numer linii.
 8. **`gios_pm25_sensors` nieopisane** (`collector/notify.py`): pole wypełniał usunięty dashboard, `setup.py --notify` o nie nie pyta,
    więc nowi użytkownicy mają prognozę smogu bez kalibracji. → Opisać w `docs/collector-setup.md`.
-9. **`logger.py` bez testów** → jeden plik: `migrate_csv_header()`, zapis wiersza, błąd zapisu z punktu 1.
+9. ✅ (26 grudnia 2026, `collector/test_logger.py`) **`logger.py` bez testów** → jeden plik: `migrate_csv_header()`, zapis wiersza, błąd zapisu z punktu 1.
 10. **Outside rano może pokazywać wieczorne dane** (`TipsModel.refreshForever`): `delay` nie biegnie w głębokim śnie telefonu
     (wniosek z działania Androida, nieodtworzone). → Po powrocie do aplikacji odświeżyć, gdy `lastUpdated` ma ponad 30 min.
 
@@ -346,7 +346,24 @@ Decyzja użytkownika: wszystkie poniższe przed pracą nad 1.3. Numery 1–12 ja
     zakładkę (`AirLogWidget.Frame` w `widget/Widgets.kt`), a odświeża osobny przycisk. → Po dotknięciu otworzyć zakładkę
     i wywołać `refreshWidgetsNow`.
 
-Wdrożenie: 1, 4, 7 i część 13 trafiają na kolektor przez `./deploy.sh`; 2, 3, 5, 6, 10, 12 i 14 do użytkowników dopiero z nowym APK.
+**Nowa funkcja:**
+15. **„What's changed” po aktualizacji aplikacji** (prośba użytkownika, 26 grudnia 2026): przy pierwszym uruchomieniu nowej
+    wersji od dołu wjeżdża okienko z changelogiem z GitHuba. Propozycja:
+    - **Kiedy**: `AppSettings` pamięta ostatnią wersję, dla której okienko zamknięto; pokazać, gdy `VERSION_NAME` jest nowsza.
+      Gdy zapisu brak: `firstInstallTime` = `lastUpdateTime` to świeża instalacja (tylko zapisać wersję), inaczej
+      aktualizacja (pokazać), więc okienko zadziała już przy przejściu 1.2.1 → 1.3.
+    - **Skąd**: opisy z GitHub Releases (`/releases`, obok `fetchLatestRelease` w `data/Updates.kt`), bez drugiego changelogu
+      w repo. Wszystkie wydania nowsze niż zapamiętane i nie nowsze niż zainstalowane, od najnowszego.
+    - **Wygląd**: `ModalBottomSheet` (jak w `SpikesCard.kt`), tytuł „What's changed”, przewijana treść, przycisk „Got it”.
+      Z Markdownu tylko to, czego używają opisy: pogrubienie, punkty, linki; bez nowej biblioteki.
+    - **Bez internetu lub błąd GitHuba**: nic nie pokazywać i nie zapisywać wersji, spróbować przy następnym uruchomieniu.
+    - **Kolejność**: nie na ekranie powitalnym, w przewodniku ani w demo; jedno okienko naraz, „Update the collector” po nim.
+    - **Podgląd na życzenie**: przycisk „What's changed” w Settings → About, obok „Check for updates”, otwiera to samo okienko
+      z opisem zainstalowanej wersji; bez internetu pokazuje komunikat o błędzie.
+    - **Testy**: wybór wydań, świeża instalacja a aktualizacja, zamiana Markdownu.
+    - **Przy wydaniu**: opis na GitHubie jest odtąd tekstem w aplikacji, więc ma być gotowy w chwili publikacji APK.
+
+Wdrożenie: 1, 4, 7 i część 13 trafiają na kolektor przez `./deploy.sh`; 2, 3, 5, 6, 10, 12, 14 i 15 do użytkowników dopiero z nowym APK.
 
 ### Wersja 1.3 — sterowanie oczyszczaczem (zapisane 25 grudnia 2026)
 Najpierw lista „DO ZROBIENIA PRZED 1.3” powyżej.

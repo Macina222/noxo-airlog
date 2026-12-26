@@ -11,7 +11,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 The desktop Streamlit dashboard (`legacy/`) was removed on 11 Dec 2026; code comments that name `app.py` or "the dashboard" say where a port came from (see git history). Syncthing is no longer used: `~/Dyson/env.csv` on the computer is an old copy (last row 14 Dec 2026), and the only live history is on the collector until a backup feature exists (see `android/ROADMAP.md`).
 
-There is no linter config or packaging. Dependencies are installed by hand (see below). Tests: `python -m unittest discover collector` (collector paging, CSV tail reads, notify quiet hours / failed sends) and the Android unit tests under `android/app/src/test`.
+There is no linter config or packaging. Dependencies are installed by hand (see below). Tests: `python -m unittest discover collector` (collector paging, CSV tail reads, notify quiet hours / failed sends, logger saving / header migration) and the Android unit tests under `android/app/src/test`.
 
 ## Commands
 
