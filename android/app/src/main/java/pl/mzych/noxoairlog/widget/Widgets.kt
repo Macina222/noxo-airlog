@@ -4,6 +4,7 @@ import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import androidx.annotation.Keep
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CleaningServices
@@ -83,7 +84,11 @@ private class Look(private val light: ColorScheme, private val dark: ColorScheme
 
 private val LocalLook = staticCompositionLocalOf<Look> { error("Only inside a widget") }
 
-/** Common parts of all widgets: colours, last values, tap to open [tab]. They look like the app's cards. */
+/**
+ * Common parts of all widgets: colours, last values, tap to open [tab]. They look like the app's cards.
+ * Every subclass needs @Keep: Glance finds a widget by its class name, and the release build otherwise merges
+ * the subclasses into one, so a refresh draws one widget's content in all of them.
+ */
 abstract class AirLogWidget(private val tab: AppTab) : GlanceAppWidget() {
     override val sizeMode = SizeMode.Exact
 
@@ -117,6 +122,7 @@ abstract class AirLogWidget(private val tab: AppTab) : GlanceAppWidget() {
     }
 }
 
+@Keep
 class NowWidget : AirLogWidget(AppTab.NOW) {
     @Composable
     override fun Content(s: WidgetSnapshot, old: Boolean) {
@@ -217,6 +223,7 @@ class NowWidget : AirLogWidget(AppTab.NOW) {
     }
 }
 
+@Keep
 class StateWidget : AirLogWidget(AppTab.STATE) {
     /** Like the Maintenance cards on State. */
     @Composable
@@ -246,6 +253,7 @@ class StateWidget : AirLogWidget(AppTab.STATE) {
     }
 }
 
+@Keep
 class GoodTodayWidget : AirLogWidget(AppTab.REPORTS) {
     @Composable
     override fun Content(s: WidgetSnapshot, old: Boolean) {
@@ -263,6 +271,7 @@ class GoodTodayWidget : AirLogWidget(AppTab.REPORTS) {
     }
 }
 
+@Keep
 class ReportWidget : AirLogWidget(AppTab.REPORTS) {
     /** Like the score card on Reports, with its takeaways below when the widget is tall enough. */
     @Composable
