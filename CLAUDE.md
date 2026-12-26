@@ -30,6 +30,22 @@ Off the phone (Raspberry Pi, Linux/Windows/macOS computer) the collector runs vi
 
 The About screen's "Check for updates" (`android/.../data/Updates.kt`) reads GitHub's `releases/latest` and compares its tag with `versionName`. So every GitHub Release tag must be `v` + `versionName` from `android/app/build.gradle.kts` (e.g. `v1.1`), published as a full release (not draft/pre-release, which `latest` skips), and `versionCode` goes up by 1 each release.
 
+The release description is also the app's "What's changed" sheet (`WhatsChanged.kt`; first start after an update, and Settings → About), so have it ready when the APK is published. The sheet lists every version up to the installed one (newest open) and understands only `**bold**`, whole `_italic_` lines, `- ` lists and `[text](https://…)` links.
+
+Changelogs follow the 1.2 one: in English, for users (what they can do now, no code terms), one `- ` line per change, in up to two categories, `**What's new in X**` and `**Fixed in X**` (leave out an empty one). Always end by saying whether the collector must be updated; it must when `MIN_COLLECTOR_API` went up, and say so too when only a collector fix needs it:
+
+```markdown
+**What's new in 1.3**
+- Charts: pick your own date range.
+
+**Fixed in 1.3**
+- Old readings no longer look current.
+
+**Update your collector too** (see [Update the collector](https://github.com/Macina222/noxo-airlog/blob/main/docs/collector-setup.md#update-the-collector)): <why>.
+```
+
+or, when it isn't needed: `Your collector needs no update if it already works with 1.2.` plus the same link for older versions.
+
 ## Data contract: `env.csv`
 
 `collector/logger.py` defines the schema in `COLS`: `timestamp_utc`, `temp_c`, `humidity_pct`, smoothed `pm25`/`pm10`, `pm25_raw`/`pm10_raw`, `voc`, `nox`, `hcho`, `hcho_raw`, followed by the device-state keys in `STATE_KEYS` (`fpwr fnsp auto hume humt hflr haut rect msta wacd cltr nmod wath cdrr clcr fdir oson osal osau ancp oscs faults`), stored as raw Dyson MQTT strings. This PH04 reports the deep-clean stage as `clcr` (older code used `clsc`; `load_data` and `api.parse_row` alias it). `fdir` ON = front/cooling jet, OFF = back/diffused; `ancp` is the oscillation preset (`0045`/`0090`/`0180`/`0350`/`CUST`/`BRZE` = Breeze). The logger also dumps the full latest product-state to `~/dyson_state.json` on the phone for discovering further keys.

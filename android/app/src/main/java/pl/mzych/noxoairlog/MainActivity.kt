@@ -48,6 +48,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import android.graphics.Color
 import androidx.activity.SystemBarStyle
@@ -55,6 +56,7 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.LaunchedEffect
 import pl.mzych.noxoairlog.data.AppSettings
 import pl.mzych.noxoairlog.data.Demo
+import pl.mzych.noxoairlog.data.ReleaseNotes
 import pl.mzych.noxoairlog.data.guideSteps
 import pl.mzych.noxoairlog.data.showWelcome
 import pl.mzych.noxoairlog.data.StepId
@@ -181,6 +183,10 @@ fun DysonApp(linkedTab: AppTab? = null, onLinkOpened: () -> Unit = {}) {
     var betaNoticeOpen by rememberSaveable { mutableStateOf(false) }
     // "Update the collector" pop-up: "Later" hides it until the next app start.
     var updateNoticeClosed by rememberSaveable { mutableStateOf(false) }
+    // "What's changed" after an app update; empty = nothing to show.
+    val context = LocalContext.current
+    var whatsChanged by remember { mutableStateOf<List<ReleaseNotes>>(emptyList()) }
+    LaunchedEffect(Unit) { whatsChanged = notesAfterUpdate(context) }
     fun guideStepBack() {
         if (guideSingle || guideStep == 0) guideOpen = false
         else if (guideJumpedFrom >= 0 && guideStep == guideSteps(AppSettings.onboardingDevice).lastIndex) {
@@ -279,6 +285,13 @@ fun DysonApp(linkedTab: AppTab? = null, onLinkOpened: () -> Unit = {}) {
                 if (dontShowAgain) AppSettings.hideBetaNotice()
                 betaNoticeClosed = true
                 betaNoticeOpen = false
+            })
+        } else if (whatsChanged.isNotEmpty() && !AppSettings.demoMode && !guideOpen && !learnMoreOpen &&
+            !showWelcome(AppSettings.collectorUrl, AppSettings.onboardingSeen)
+        ) {
+            WhatsChangedSheet(whatsChanged, onClose = {
+                AppSettings.updateWhatsChangedSeen(installedVersion(context))
+                whatsChanged = emptyList()
             })
         } else if (nowModel.data?.collectorTooOld == true && AppSettings.collectorSet && !AppSettings.demoMode &&
             !guideOpen && !learnMoreOpen && !updateNoticeClosed

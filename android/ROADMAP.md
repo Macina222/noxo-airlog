@@ -347,19 +347,20 @@ Decyzja użytkownika: wszystkie poniższe przed pracą nad 1.3. Numery 1–12 ja
     i wywołać `refreshWidgetsNow`.
 
 **Nowa funkcja:**
-15. **„What's changed” po aktualizacji aplikacji** (prośba użytkownika, 26 grudnia 2026): przy pierwszym uruchomieniu nowej
+15. ✅ (26 grudnia 2026) **„What's changed” po aktualizacji aplikacji** (prośba użytkownika, 26 grudnia 2026): przy pierwszym uruchomieniu nowej
     wersji od dołu wjeżdża okienko z changelogiem z GitHuba. Propozycja:
     - **Kiedy**: `AppSettings` pamięta ostatnią wersję, dla której okienko zamknięto; pokazać, gdy `VERSION_NAME` jest nowsza.
       Gdy zapisu brak: `firstInstallTime` = `lastUpdateTime` to świeża instalacja (tylko zapisać wersję), inaczej
       aktualizacja (pokazać), więc okienko zadziała już przy przejściu 1.2.1 → 1.3.
     - **Skąd**: opisy z GitHub Releases (`/releases`, obok `fetchLatestRelease` w `data/Updates.kt`), bez drugiego changelogu
-      w repo. Wszystkie wydania nowsze niż zapamiętane i nie nowsze niż zainstalowane, od najnowszego.
+      w repo. Wszystkie wydania do zainstalowanego włącznie, od najnowszego, każde jako zwijany kafelek (najnowszy rozwinięty).
     - **Wygląd**: `ModalBottomSheet` (jak w `SpikesCard.kt`), tytuł „What's changed”, przewijana treść, przycisk „Got it”.
       Z Markdownu tylko to, czego używają opisy: pogrubienie, punkty, linki; bez nowej biblioteki.
     - **Bez internetu lub błąd GitHuba**: nic nie pokazywać i nie zapisywać wersji, spróbować przy następnym uruchomieniu.
     - **Kolejność**: nie na ekranie powitalnym, w przewodniku ani w demo; jedno okienko naraz, „Update the collector” po nim.
     - **Podgląd na życzenie**: przycisk „What's changed” w Settings → About, obok „Check for updates”, otwiera to samo okienko
-      z opisem zainstalowanej wersji; bez internetu pokazuje komunikat o błędzie.
+      z opisami wersji; bez internetu pokazuje komunikat o błędzie.
+    - **Wyłączanie**: Settings → General, „Show What's new tab on app update” (domyślnie włączony).
     - **Testy**: wybór wydań, świeża instalacja a aktualizacja, zamiana Markdownu.
     - **Przy wydaniu**: opis na GitHubie jest odtąd tekstem w aplikacji, więc ma być gotowy w chwili publikacji APK.
 

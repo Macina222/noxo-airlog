@@ -34,7 +34,10 @@ import pl.mzych.noxoairlog.data.CheckResult
 import pl.mzych.noxoairlog.data.CheckStatus
 import pl.mzych.noxoairlog.data.runDiagnose
 import pl.mzych.noxoairlog.data.LatestRelease
+import pl.mzych.noxoairlog.data.ReleaseNotes
 import pl.mzych.noxoairlog.data.fetchLatestRelease
+import pl.mzych.noxoairlog.data.fetchReleases
+import pl.mzych.noxoairlog.data.notesToShow
 import pl.mzych.noxoairlog.data.isNewerVersion
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.foundation.layout.Column
@@ -59,6 +62,7 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.Error
 import androidx.compose.material.icons.rounded.MeetingRoom
+import androidx.compose.material.icons.rounded.NewReleases
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Router
@@ -292,6 +296,10 @@ private fun GeneralSection(onEditQuickTiles: () -> Unit) {
             Text("Colours from wallpaper", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
             Switch(checked = AppSettings.dynamicColor, onCheckedChange = AppSettings::updateDynamicColor)
         }
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+            Text("Show What's new tab on app update", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+            Switch(checked = AppSettings.showWhatsChanged, onCheckedChange = AppSettings::updateShowWhatsChanged)
+        }
         Text("Default chart range", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp))
         SegmentedChoice(
             options = ChartRange.entries,
@@ -343,10 +351,7 @@ const val FEEDBACK_URL = "$GITHUB_URL/issues/new/choose" // GitHub's form picker
 private fun AboutSection(onOpenWhatsInside: () -> Unit, onOpenDataGuide: () -> Unit) {
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
-    // Version from the app's build settings (versionName in app/build.gradle.kts).
-    val version = remember {
-        runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "?"
-    }
+    val version = remember { installedVersion(context) }
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(28.dp),
@@ -378,6 +383,7 @@ private fun AboutSection(onOpenWhatsInside: () -> Unit, onOpenDataGuide: () -> U
             AboutButton(Icons.Rounded.Code, "Source code on GitHub", external = true) { uriHandler.openUri(GITHUB_URL) }
             AboutButton(Icons.Rounded.Feedback, "Send feedback", external = true) { uriHandler.openUri(FEEDBACK_URL) }
             UpdateCheck(version)
+            WhatsChangedButton(version)
             Text("Feedback opens a short form on GitHub (needs a free GitHub account).",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center)
@@ -428,6 +434,33 @@ private fun UpdateCheck(version: String) {
         Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center)
     }
+}
+
+/** "What's changed": the notes of the installed and older versions, from GitHub. */
+@Composable
+private fun WhatsChangedButton(version: String) {
+    val scope = rememberCoroutineScope()
+    var loading by remember { mutableStateOf(false) }
+    var problem by remember { mutableStateOf<String?>(null) }
+    var notes by remember { mutableStateOf<List<ReleaseNotes>>(emptyList()) }
+    AboutButton(Icons.Rounded.NewReleases, if (loading) "Loading…" else "What's changed") {
+        if (loading) return@AboutButton
+        loading = true
+        scope.launch {
+            runCatching { fetchReleases() }
+                .onSuccess {
+                    notes = notesToShow(it, installed = version)
+                    problem = if (notes.isEmpty()) "No notes for version $version yet." else null
+                }
+                .onFailure { problem = "Couldn't reach GitHub. Check your internet connection." }
+            loading = false
+        }
+    }
+    problem?.let {
+        Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center)
+    }
+    if (notes.isNotEmpty()) WhatsChangedSheet(notes, onClose = { notes = emptyList() })
 }
 
 @Composable

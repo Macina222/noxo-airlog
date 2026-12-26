@@ -74,6 +74,12 @@ object AppSettings {
     /** "Don't show again" ticked on the beta notice. */
     var betaNoticeHidden by mutableStateOf(false)
         private set
+    /** "What's changed" opens by itself after an app update; Settings → About has it either way. */
+    var showWhatsChanged by mutableStateOf(true)
+        private set
+    /** Last app version whose "What's changed" was closed; null = never (a new install, or updated from before 1.3). */
+    var whatsChangedSeen by mutableStateOf<String?>(null)
+        private set
     /** Quick Tiles on Now, in order (max 3); empty by default. */
     var quickTiles by mutableStateOf<List<QuickTile>>(emptyList())
         private set
@@ -111,6 +117,8 @@ object AppSettings {
         onboardingDevice = CollectorDevice.entries.firstOrNull { it.name == prefs.getString("onboarding_device", null) }
         pendingSteps = prefs.getStringSet("pending_steps", null)?.toSet() ?: emptySet()
         betaNoticeHidden = prefs.getBoolean("beta_notice_hidden", false)
+        showWhatsChanged = prefs.getBoolean("show_whats_changed", true)
+        whatsChangedSeen = prefs.getString("whats_changed_seen", null)
         quickTiles = parseQuickTiles(prefs.getString("quick_tiles", null))
         quickTilesVisible = prefs.getBoolean("quick_tiles_visible", true)
         demoMode = prefs.getBoolean("demo_mode", false)
@@ -160,6 +168,16 @@ object AppSettings {
     fun hideBetaNotice() {
         betaNoticeHidden = true
         prefs.edit().putBoolean("beta_notice_hidden", true).apply()
+    }
+
+    fun updateShowWhatsChanged(on: Boolean) {
+        showWhatsChanged = on
+        prefs.edit().putBoolean("show_whats_changed", on).apply()
+    }
+
+    fun updateWhatsChangedSeen(version: String) {
+        whatsChangedSeen = version
+        prefs.edit().putString("whats_changed_seen", version).apply()
     }
 
     fun resetHomeLocation() = updateHomeLocation(DEFAULT_HOME_LAT, DEFAULT_HOME_LON, label = "")
