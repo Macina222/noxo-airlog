@@ -29,6 +29,7 @@ import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import pl.mzych.noxoairlog.data.roughAge
 import pl.mzych.noxoairlog.data.CheckResult
 import pl.mzych.noxoairlog.data.CheckStatus
 import pl.mzych.noxoairlog.data.runDiagnose
@@ -573,7 +574,7 @@ private fun CollectorSection(nowModel: NowModel, onOpenGuide: () -> Unit) {
                     scope.launch {
                         testing = true
                         testResult = runCatching { testCollector(normalizeCollectorUrl(url)) }.fold(
-                            onSuccess = { true to "Connected · last reading ${it.ageSeconds} s ago" },
+                            onSuccess = { true to "Connected · last reading ${roughAge(it.ageSeconds)} ago" },
                             onFailure = { false to (it.message ?: it.javaClass.simpleName) },
                         )
                         testing = false

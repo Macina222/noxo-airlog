@@ -37,6 +37,8 @@ import androidx.compose.material.icons.rounded.Air
 import androidx.compose.material.icons.rounded.BlurOn
 import androidx.compose.material.icons.rounded.Chair
 import androidx.compose.material.icons.rounded.CloudOff
+import androidx.compose.material.icons.rounded.Error
+import androidx.compose.material3.Surface
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Grain
 import androidx.compose.material.icons.rounded.LocalFireDepartment
@@ -105,6 +107,8 @@ import pl.mzych.noxoairlog.data.NowData
 import pl.mzych.noxoairlog.data.Pollutant
 import pl.mzych.noxoairlog.data.fetchHistory
 import pl.mzych.noxoairlog.data.fetchNow
+import pl.mzych.noxoairlog.data.isStale
+import pl.mzych.noxoairlog.data.roughAge
 import pl.mzych.noxoairlog.widget.WidgetStore
 
 /**
@@ -293,23 +297,7 @@ private fun NowContent(
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         ScreenTitle("Right now")
-        Text(
-            if (data == null) "Connecting to the collector…" else "Updated ${data.updatedAt} · ${data.ageSeconds} s ago",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        // Refresh failed but we still have older data: keep it and say so quietly.
-        if (data != null && staleError != null) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Rounded.CloudOff, contentDescription = null, tint = WARN, modifier = Modifier.size(16.dp))
-                Text(
-                    "No connection · showing last data",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = WARN,
-                    modifier = Modifier.padding(start = 6.dp),
-                )
-            }
-        }
+        DataAgeHeader(data, connectionLost = staleError != null)
 
         AirQualityCard(data, severity, expanded = expanded == "aqi", onToggle = { toggle("aqi") })
         quickTiles()
@@ -358,6 +346,48 @@ private fun NowContent(
     }
 }
 
+/** Under the title of Now and State: when the values are from, and a warning when they are old. */
+@Composable
+internal fun DataAgeHeader(data: NowData?, connectionLost: Boolean) {
+    val c = MaterialTheme.colorScheme
+    Text(
+        when {
+            data == null -> "Connecting to the collector…"
+            connectionLost -> "Updated ${data.updatedAt}"   // the age stopped counting at the last refresh
+            else -> "Updated ${data.updatedAt} · ${roughAge(data.ageSeconds)} ago"
+        },
+        style = MaterialTheme.typography.bodyMedium,
+        color = c.onSurfaceVariant,
+    )
+    if (data == null) return
+    // Refresh failed but we still have older data: keep it and say so quietly.
+    if (connectionLost) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Rounded.CloudOff, contentDescription = null, tint = WARN, modifier = Modifier.size(16.dp))
+            Text(
+                "No connection · showing last data",
+                style = MaterialTheme.typography.labelMedium,
+                color = WARN,
+                modifier = Modifier.padding(start = 6.dp),
+            )
+        }
+    } else if (data.isStale) {
+        // The collector answers but has nothing new. Same advice as its push (rule_collector_stale in notify.py).
+        Surface(shape = RoundedCornerShape(24.dp), color = c.errorContainer, modifier = Modifier.fillMaxWidth()) {
+            Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Icon(Icons.Rounded.Error, contentDescription = null)
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("No new readings for ${roughAge(data.ageSeconds)}", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "The values below are old. Restart the purifier: unplug it for 30 seconds, then plug it back in.",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+            }
+        }
+    }
+}
+
 @Composable
 internal fun SectionTitle(text: String) {
     Text(text, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 10.dp, start = 4.dp))
@@ -372,7 +402,7 @@ private fun AirQualityCard(data: NowData?, severity: List<Double?>, expanded: Bo
         onClick = onToggle,
         modifier = Modifier.fillMaxWidth().animateContentSize(motion.defaultSpatialSpec()),
         shape = RoundedCornerShape(32.dp),
-        colors = if (data == null) CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)
+        colors = if (data == null || data.isStale) CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)
         else CardDefaults.cardColors(containerColor = hexColor(data.aqiColor), contentColor = Color(0xFF0B1220)),
     ) {
         Column(Modifier.padding(20.dp)) {

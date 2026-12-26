@@ -86,6 +86,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
+import pl.mzych.noxoairlog.data.roughAge
 import pl.mzych.noxoairlog.data.AppSettings
 import pl.mzych.noxoairlog.data.CollectorDevice
 import pl.mzych.noxoairlog.data.GuideStep
@@ -477,7 +478,7 @@ private fun ConnectApp(onFinished: () -> Unit) {
                         testing = true
                         val tested = url
                         val r = runCatching { testCollector(normalizeCollectorUrl(tested)) }.fold(
-                            onSuccess = { true to "Connected · last reading ${it.ageSeconds} s ago" },
+                            onSuccess = { true to "Connected · last reading ${roughAge(it.ageSeconds)} ago" },
                             onFailure = { false to ((it.message ?: it.javaClass.simpleName) +
                                 "\nIs Tailscale on, on this phone and on the collector?") },
                         )

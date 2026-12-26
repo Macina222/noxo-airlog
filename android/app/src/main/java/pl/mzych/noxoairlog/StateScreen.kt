@@ -62,6 +62,7 @@ import androidx.compose.runtime.setValue
 import pl.mzych.noxoairlog.data.NowData
 import pl.mzych.noxoairlog.data.Warning
 import pl.mzych.noxoairlog.data.WarningKind
+import pl.mzych.noxoairlog.data.isStale
 import pl.mzych.noxoairlog.data.quickLook
 import pl.mzych.noxoairlog.data.REPORT_ZONE
 import pl.mzych.noxoairlog.data.TankEvent
@@ -109,13 +110,13 @@ fun StateScreen(model: NowModel, onOpenSettings: () -> Unit, modifier: Modifier 
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             ScreenTitle("Purifier state")
-            Text(
-                if (data == null) "Connecting to the collector…" else "Updated ${data.updatedAt} · ${data.ageSeconds} s ago",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            DataAgeHeader(data, connectionLost = error != null)
             model.tankQuestion?.let { TankQuestionCard(it, model::answerTank) }
-            if (data != null) QuickLookPill(quickLook(data, model.maintenance))
+            if (data != null) {
+                val warnings = quickLook(data, model.maintenance)
+                // Old readings can't say "All good".
+                if (warnings.isNotEmpty() || !data.isStale) QuickLookPill(warnings)
+            }
 
             SectionTitle("Settings")
             // Big accent pill: power + airflow / mist / night-mode icons.

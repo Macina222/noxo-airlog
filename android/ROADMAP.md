@@ -308,10 +308,10 @@ Decyzja użytkownika: wszystkie poniższe przed pracą nad 1.3. Numery 1–12 ja
 1. ✅ (26 grudnia 2026) **Logger po jednym błędzie przestaje zapisywać** (`collector/logger.py`, `on_message` / `write_row`): wyjątek (np. pełny
    dysk) kończy wątek paho, a proces żyje, więc pętla w `start.sh` go nie restartuje. Potwierdzone na sztucznym brokerze.
    → Złapać każdy wyjątek w `on_message`, wypisać go i `os._exit(1)`.
-2. **Dane aplikacji mogą trafić do kopii Google** (`AndroidManifest.xml`, `res/xml/data_extraction_rules.xml` to pusty szablon),
+2. ✅ (26 grudnia 2026; ustawienia zostają w kopii, tylko szyfrowanej end-to-end, bez przełącznika) **Dane aplikacji mogą trafić do kopii Google** (`AndroidManifest.xml`, `res/xml/data_extraction_rules.xml` to pusty szablon),
    a `LearnMoreScreen.kt` obiecuje „your readings stay on your own devices”. Historia rośnie też o ok. 42 MB rocznie,
-   a limit kopii to 25 MB. → W `<cloud-backup>` wykluczyć domeny `file` i `sharedpref`; przenoszenie między telefonami zostaje.
-3. **Stare odczyty wyglądają jak świeże** (`NowScreen.kt`, `StateScreen.kt`): gdy logger stoi, a API działa, widać zwykłą
+   a limit kopii to 25 MB. → W `<cloud-backup>` tylko `settings.xml`; przenoszenie między telefonami zostaje całe.
+3. ✅ (26 grudnia 2026) **Stare odczyty wyglądają jak świeże** (`NowScreen.kt`, `StateScreen.kt`): gdy logger stoi, a API działa, widać zwykłą
    kolorową kartę i „43200 s ago”. → Od 15 min (`STALE_MIN` w `notify.py`) ostrzeżenie „No new readings for 12 h”.
 
 **Potem:**
