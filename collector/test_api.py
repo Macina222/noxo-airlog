@@ -1,4 +1,6 @@
 """Checks for the collector's riskiest logic. Run:  python -m unittest discover collector"""
+import contextlib
+import io
 import json
 import tempfile
 import unittest
@@ -244,5 +246,23 @@ class TankQuestionTest(unittest.TestCase):
             notify.run_once(cfg)
         self.assertEqual(len(sent), 1)
         self.assertEqual(sent[0][-1], "noxoairlog://state")
+class ConfigTest(unittest.TestCase):
+    def test_typo_in_config_names_the_file_and_line(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "notify_config.json"
+            path.write_text('{\n  "topic": "x"\n  "server": "y"\n}\n')   # comma missing after line 2
+            out = io.StringIO()
+            with mock.patch.object(notify, "CONFIG_FILE", path), contextlib.redirect_stdout(out):
+                self.assertEqual(notify.load_config(), notify.DEFAULT_CONFIG)
+            self.assertIn("notify_config.json", out.getvalue())
+            self.assertIn("line 3", out.getvalue())
+
+    def test_missing_config_is_not_an_error(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(notify.load_json(Path("/nonexistent/notify_config.json"), {}), {})
+        self.assertEqual(out.getvalue(), "")
+
+
 if __name__ == "__main__":
     unittest.main()

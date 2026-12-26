@@ -43,7 +43,7 @@ CUTOFFS = {
     "nox": [4.0, 7.0, 9.0, math.inf],
 }
 
-LABELS = {"pm25": "PM2.5", "pm10": "PM10", "voc": "VOC (LZO)", "nox": "NO2", "hcho": "HCHO"}
+LABELS = {"pm25": "PM2.5", "pm10": "PM10", "voc": "VOC", "nox": "NO2", "hcho": "HCHO"}
 UNITS = {"pm25": "µg/m³", "pm10": "µg/m³", "voc": "index", "nox": "index", "hcho": "mg/m³"}
 
 # Temperature comfort band shown by clients.

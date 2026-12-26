@@ -4,7 +4,7 @@
 Keeps three programs going, restarting them when they stop:
   logger.py  reads the purifier every minute → env.csv
   api.py     serves the readings to the Android app on port 8000
-  notify.py  push notifications (one pass every 30 s)
+  notify.py  push notifications (one pass every 120 s)
 
     python run.py                    run in this window (Ctrl+C stops everything)
     python run.py --install          start automatically at boot / login (systemd, Task Scheduler, launchd)
@@ -23,6 +23,7 @@ import subprocess
 import sys
 import time
 from pathlib import Path
+from xml.sax.saxutils import escape
 
 HERE = Path(__file__).resolve().parent
 NAME = "dyson-collector"                         # systemd unit / Windows task name
@@ -124,12 +125,12 @@ def launchd_plist(data_dir: Path) -> str:
   <key>Label</key><string>{LAUNCHD_LABEL}</string>
   <key>ProgramArguments</key>
   <array>
-    <string>{sys.executable}</string>
-    <string>{HERE / 'run.py'}</string>
+    <string>{escape(sys.executable)}</string>
+    <string>{escape(str(HERE / 'run.py'))}</string>
     <string>--data-dir</string>
-    <string>{data_dir}</string>
+    <string>{escape(str(data_dir))}</string>
   </array>
-  <key>WorkingDirectory</key><string>{HERE}</string>
+  <key>WorkingDirectory</key><string>{escape(str(HERE))}</string>
   <key>RunAtLoad</key><true/>
   <key>KeepAlive</key><true/>
 </dict>
@@ -179,6 +180,11 @@ def uninstall(dry: bool) -> None:
             run_cmd(["systemctl", "--user", "daemon-reload"], dry)
     elif system == "Windows":
         run_cmd(["schtasks", "/Delete", "/TN", NAME, "/F"], dry)
+        # Deleting the task leaves its programs running. Only the task passes --data-dir; /T ends logger, api and notify too.
+        run_cmd(["powershell", "-NoProfile", "-Command",
+                 "Get-CimInstance Win32_Process -Filter \"Name LIKE 'python%'\" | Where-Object { "
+                 "$_.CommandLine -like '*run.py*--data-dir*' -and $_.CommandLine -notlike '*--uninstall*' } | "
+                 "ForEach-Object { taskkill /PID $_.ProcessId /T /F }; exit 0"], dry)
     elif system == "Darwin":
         plist = Path.home() / "Library/LaunchAgents" / f"{LAUNCHD_LABEL}.plist"
         run_cmd(["launchctl", "unload", "-w", str(plist)], dry)

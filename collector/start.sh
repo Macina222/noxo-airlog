@@ -12,7 +12,7 @@ pkill -f "[p]ython.*notify.py" 2>/dev/null
 sleep 1
 
 nohup bash -c "while true; do python -u '$DIR/logger.py'; sleep 10; done" </dev/null >~/logger.log 2>&1 &
-nohup bash -c "cd '$DIR' && exec python -u '$DIR/api.py'" </dev/null >~/api.log 2>&1 &
+nohup bash -c "cd '$DIR' && while true; do python -u '$DIR/api.py'; sleep 10; done" </dev/null >~/api.log 2>&1 &
 nohup bash -c "cd '$DIR' && while true; do python -u '$DIR/notify.py'; sleep 30; done" </dev/null >>~/notify.log 2>&1 &
 
 sleep 2

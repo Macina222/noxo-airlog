@@ -170,6 +170,30 @@ name can read them. Their text includes readings such as "PM2.5 41 µg/m³". Wea
 good time to air) need your home's latitude and longitude, which `setup.py --notify` asks for. Limits, quiet hours
 and the location can be changed in `~/notify_config.json`.
 
+**In Poland** the smog and airing alerts can be corrected with a real measurement from the nearest GIOŚ station.
+Without it they use the forecast model alone. To set it up:
+
+1. List the stations in your town (put its name instead of `Kraków`; run it in Termux or a Linux / macOS terminal —
+   a browser gets an error from this address) and note the `Identyfikator stacji`:
+
+   ```bash
+   curl -sH "Accept: application/ld+json" "https://api.gios.gov.pl/pjp-api/v1/rest/station/findAll?size=1000" | tr '{' '\n' | grep "Kraków"
+   ```
+2. Find the station's PM2.5 sensor (that number instead of `530`) and note the `Identyfikator stanowiska`. Nothing
+   printed means the station doesn't measure PM2.5: try the next nearest.
+
+   ```bash
+   curl -sH "Accept: application/ld+json" "https://api.gios.gov.pl/pjp-api/v1/rest/station/sensors/530" | tr '{' '\n' | grep "PM2.5"
+   ```
+3. Put the sensor number in `~/notify_config.json`, with a comma after the line before it. You can list
+   several, nearest first: the next one is used when a station has no fresh reading.
+
+```json
+"gios_pm25_sensors": [3585]
+```
+
+No restart needed. If notifications stop after an edit, `notify.log` names the line with the mistake.
+
 ## Home location
 
 *Optional, in the app.* The Outside tab shows outdoor air and weather (and the best time to air the flat) for your

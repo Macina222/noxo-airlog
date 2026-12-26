@@ -89,8 +89,8 @@ def local_password(raw):
 def save(cfg):
     tmp = CFG + ".tmp"
     with open(tmp, "w") as f:
+        os.chmod(tmp, 0o600)   # before the contents
         json.dump(cfg, f)
-    os.chmod(tmp, 0o600)
     os.replace(tmp, CFG)
 
 
@@ -296,8 +296,11 @@ def setup_notifications():
     try:
         with open(NOTIFY_CFG) as f:
             cfg = json.load(f)
-    except (OSError, ValueError):
+    except FileNotFoundError:
         cfg = {}
+    except (OSError, ValueError) as e:   # don't overwrite limits edited by hand because of a typo
+        print(f"Can't read {NOTIFY_CFG}: {e}\nFix that line (or delete the file to start over), then run  python setup.py --notify")
+        return
     topic = cfg.get("topic")
     if topic and ask(f"Notifications already go to topic '{topic}'. Keep it? (y/n)", default="y").lower() == "y":
         pass
@@ -316,8 +319,8 @@ def setup_notifications():
         cfg["lat"], cfg["lon"] = (round(x, 2) for x in parse_latlon(answer))  # ~1 km is plenty for a forecast
     tmp = NOTIFY_CFG + ".tmp"
     with open(tmp, "w") as f:
+        os.chmod(tmp, 0o600)   # before the contents
         json.dump(cfg, f, indent=1)
-    os.chmod(tmp, 0o600)
     os.replace(tmp, NOTIFY_CFG)
     print(f"Saved {NOTIFY_CFG}.")
     print("\nOn your phone: install the ntfy app (F-Droid or Google Play), tap +, and subscribe to")

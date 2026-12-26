@@ -93,7 +93,10 @@ POLLUTANTS = {
 def load_json(path: Path, default):
     try:
         return json.loads(path.read_text())
-    except (OSError, ValueError):
+    except FileNotFoundError:
+        return default
+    except (OSError, ValueError) as exc:   # a JSON error says which line is wrong
+        print(f"Can't read {path}, so it is ignored: {exc}", flush=True)
         return default
 
 

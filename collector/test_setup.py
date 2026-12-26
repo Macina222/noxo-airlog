@@ -1,6 +1,11 @@
 """Checks for the new-purifier report. Run:  python -m unittest discover collector"""
+import contextlib
+import io
+import os
+import tempfile
 import json
 import unittest
+from unittest import mock
 import urllib.parse
 
 import setup
@@ -38,8 +43,38 @@ class ReportTest(unittest.TestCase):
         self.assertIn("product_type=438M", url)
 
 
+class NotifyConfigTest(unittest.TestCase):
+    def test_config_with_a_typo_is_not_overwritten(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "notify_config.json")
+            broken = '{\n  "topic": "x"\n  "thresholds": {}\n}\n'
+            with open(path, "w") as f:
+                f.write(broken)
+            out = io.StringIO()
+            with mock.patch.object(setup, "NOTIFY_CFG", path), mock.patch.object(setup, "ask", return_value=""), \
+                    mock.patch.object(setup.urllib.request, "urlopen"), contextlib.redirect_stdout(out):
+                setup.setup_notifications()
+            with open(path) as f:
+                self.assertEqual(f.read(), broken)
+            self.assertIn("line 3", out.getvalue())
+
+
 if __name__ == "__main__":
     unittest.main()
+
+
+class PrivateFileTest(unittest.TestCase):
+    @unittest.skipIf(os.name == "nt", "Windows has no such permissions")
+    def test_password_file_is_private_before_the_password_is_written(self):
+        modes = []
+
+        def dump(cfg, f, **_):
+            modes.append(os.fstat(f.fileno()).st_mode & 0o777)
+
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(setup, "CFG", os.path.join(d, "cfg.json")), \
+                mock.patch.object(setup.json, "dump", dump):
+            setup.save(CFG)
+        self.assertEqual(modes, [0o600])
 
 
 class LatLonTest(unittest.TestCase):
