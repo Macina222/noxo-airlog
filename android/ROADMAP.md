@@ -360,7 +360,7 @@ Decyzja użytkownika: wszystkie poniższe przed pracą nad 1.3. Numery 1–12 ja
     - **Kolejność**: nie na ekranie powitalnym, w przewodniku ani w demo; jedno okienko naraz, „Update the collector” po nim.
     - **Podgląd na życzenie**: przycisk „What's changed” w Settings → About, obok „Check for updates”, otwiera to samo okienko
       z opisami wersji; bez internetu pokazuje komunikat o błędzie.
-    - **Wyłączanie**: Settings → General, „Show What's new tab on app update” (domyślnie włączony).
+    - **Wyłączanie**: Settings → General, „Show What's changed after an update” (domyślnie włączony).
     - **Testy**: wybór wydań, świeża instalacja a aktualizacja, zamiana Markdownu.
     - **Przy wydaniu**: opis na GitHubie jest odtąd tekstem w aplikacji, więc ma być gotowy w chwili publikacji APK.
 

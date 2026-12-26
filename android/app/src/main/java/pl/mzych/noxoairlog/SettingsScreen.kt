@@ -297,7 +297,7 @@ private fun GeneralSection(onEditQuickTiles: () -> Unit) {
             Switch(checked = AppSettings.dynamicColor, onCheckedChange = AppSettings::updateDynamicColor)
         }
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-            Text("Show What's new tab on app update", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+            Text("Show What's changed after an update", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
             Switch(checked = AppSettings.showWhatsChanged, onCheckedChange = AppSettings::updateShowWhatsChanged)
         }
         Text("Default chart range", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp))
