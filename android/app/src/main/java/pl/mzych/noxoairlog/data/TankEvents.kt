@@ -32,6 +32,10 @@ fun tankEvents(rows: List<Reading>): List<TankEvent> {
     return out
 }
 
+/** When the tank was refilled: every event's end, unless answered "No, just checking". */
+fun tankRefills(rows: List<Reading>, notes: TankNotes): List<Long> =
+    tankEvents(rows).mapNotNull { it.end }.filter { r -> notes.checks.none { abs(it - r) <= TANK_MERGE_S } }
+
 /** The question to show after a refresh: [notes] null = answers unknown (collector unreachable) → keep [previous]. */
 fun nextTankQuestion(previous: TankEvent?, rows: List<Reading>, notes: TankNotes?, now: Long): TankEvent? =
     if (notes == null) previous else pendingTankQuestion(rows, notes, now)

@@ -121,6 +121,8 @@ import pl.mzych.noxoairlog.data.Episode
 import pl.mzych.noxoairlog.data.AirScale
 import pl.mzych.noxoairlog.data.fmtMinutes
 import pl.mzych.noxoairlog.data.MonthlyReport
+import pl.mzych.noxoairlog.data.NotesStore
+import pl.mzych.noxoairlog.data.tankNotes
 import pl.mzych.noxoairlog.data.ROUTINE_METRICS
 import pl.mzych.noxoairlog.data.WeeklyReport
 import pl.mzych.noxoairlog.data.buildMonthlyReport
@@ -187,11 +189,12 @@ fun ReportsScreen(nowModel: NowModel, modifier: Modifier = Modifier, scroll: Scr
     LaunchedEffect(period, dayEpoch, weekEpoch, monthIndex, nowModel.historyVersion, AppSettings.thresholds, AppSettings.demoMode) {
         val rows = HistoryStore.readings(context)
         first = firstDay(rows)
+        val notes = NotesStore.cached(context).tankNotes()   // NowModel keeps the copy fresh
         withContext(Dispatchers.Default) {
             when (period) {
                 ReportPeriod.DAY -> report = buildDailyReport(rows, day, AppSettings.thresholds)
                 ReportPeriod.WEEK -> weekly = buildWeeklyReport(rows, weekStart, AppSettings.thresholds)
-                ReportPeriod.MONTH -> monthly = buildMonthlyReport(rows, month, AppSettings.thresholds)
+                ReportPeriod.MONTH -> monthly = buildMonthlyReport(rows, month, AppSettings.thresholds, notes)
             }
         }
     }

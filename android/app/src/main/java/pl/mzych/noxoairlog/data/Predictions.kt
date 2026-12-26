@@ -30,6 +30,11 @@ data class TankNotes(
     val checks: List<Long> = emptyList(),
 )
 
+fun List<UserNote>.tankNotes(): TankNotes {
+    fun times(type: String) = filter { it.type == type }.map { it.t }
+    return TankNotes(refills = times("refill"), empties = times("tank_empty"), checks = times("tank_checked"))
+}
+
 /** What one maintenance card shows. Same fields as the dashboard's card. */
 data class MaintenanceInfo(
     val title: String,
@@ -308,10 +313,8 @@ private fun predictWaterTank(rows: List<Reading>, notes: TankNotes): Maintenance
 
     // Refill = the end of a tank event (alerts cleared), unless answered "No, just checking".
     // Empty  = the first "tank empty" of an event (taking the tank out to top it up doesn't count).
-    val events = tankEvents(rows)
-    val autoRefills = events.mapNotNull { it.end }   // timestamps (epoch s)
-        .filter { r -> notes.checks.none { kotlin.math.abs(it - r) <= TANK_MERGE_S } }
-    val autoEmpties = events.mapNotNull { it.firstEmpty }
+    val autoRefills = tankRefills(rows, notes)   // timestamps (epoch s)
+    val autoEmpties = tankEvents(rows).mapNotNull { it.firstEmpty }
 
     // Notes fill in what the sensor missed; a note within 30 min of a known event is the same event.
     fun merge(auto: List<Long>, manual: List<Long>): List<Long> {

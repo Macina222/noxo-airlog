@@ -2,6 +2,7 @@ package pl.mzych.noxoairlog
 
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -27,6 +28,17 @@ class TipsModelTest {
         assertEquals(outdoor, model.outdoor)
         assertEquals(listOf(hour), model.forecast)
         assertNotNull(model.error)
+    }
+
+    /** The 30-min timer stops while the phone sleeps, so coming back to the app has to check the age itself. */
+    @Test
+    fun outdatedAfter30Minutes() = runBlocking {
+        val model = TipsModel { _, _ -> outdoor to listOf(hour) }
+        assertFalse(model.isOutdated())   // the first load is on its way
+        model.refreshOnce(52.0, 21.0)
+        val loaded = model.lastUpdated!!
+        assertFalse(model.isOutdated(loaded.plusSeconds(29 * 60)))
+        assertTrue(model.isOutdated(loaded.plusSeconds(31 * 60)))
     }
 
     /** A refresh cancelled by a restart (pull / new home location) is not a connection error. */

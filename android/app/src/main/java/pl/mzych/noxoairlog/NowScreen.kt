@@ -89,11 +89,11 @@ import pl.mzych.noxoairlog.data.AppSettings
 import pl.mzych.noxoairlog.data.HistoryStore
 import pl.mzych.noxoairlog.data.Maintenance
 import pl.mzych.noxoairlog.data.TankEvent
-import pl.mzych.noxoairlog.data.TankNotes
+import pl.mzych.noxoairlog.data.NotesStore
 import pl.mzych.noxoairlog.data.CollectorTooOld
 import pl.mzych.noxoairlog.data.nextTankQuestion
 import pl.mzych.noxoairlog.data.postTankAnswer
-import pl.mzych.noxoairlog.data.fetchTankNotes
+import pl.mzych.noxoairlog.data.tankNotes
 import pl.mzych.noxoairlog.data.predictMaintenance
 import java.time.LocalDate
 import pl.mzych.noxoairlog.data.DayStats
@@ -202,12 +202,13 @@ class NowModel(private val context: Context) {
                 runCatching { HistoryStore.sync(context) }.onFailure { if (it is CancellationException) throw it }
                 val rows = HistoryStore.readings(context)
                 severity = withContext(Dispatchers.Default) { severitySeries(rows) }
-                historyVersion++
-                val notes = runCatching { fetchTankNotes() }.onFailure { if (it is CancellationException) throw it }.getOrNull()
-                maintenance = withContext(Dispatchers.Default) { predictMaintenance(rows, notes ?: TankNotes()) }
+                val fetched = NotesStore.fetch(context)?.tankNotes()
+                val notes = fetched ?: NotesStore.cached(context).tankNotes()
+                historyVersion++   // after the notes: the monthly report reads the saved copy
+                maintenance = withContext(Dispatchers.Default) { predictMaintenance(rows, notes) }
                 // Demo: nothing to answer to. Collector unreachable: keep the question as it was.
                 tankQuestion = if (AppSettings.demoMode) null else withContext(Dispatchers.Default) {
-                    nextTankQuestion(tankQuestion, rows, notes, System.currentTimeMillis() / 1000)
+                    nextTankQuestion(tankQuestion, rows, fetched, System.currentTimeMillis() / 1000)
                 }
                 val report = withContext(Dispatchers.Default) {
                     buildDailyReport(rows, LocalDate.now(REPORT_ZONE), AppSettings.thresholds)
@@ -241,7 +242,7 @@ private val COLD = Color(0xFF38BDF8)
 
 /** Stand-ins shown while the first /api/now is on its way, so the layout is already there. */
 private val PLACEHOLDER_POLLUTANTS = listOf(
-    "pm25" to "PM2.5", "pm10" to "PM10", "voc" to "VOC (LZO)", "nox" to "NO2", "hcho" to "HCHO",
+    "pm25" to "PM2.5", "pm10" to "PM10", "voc" to "VOC", "nox" to "NO2", "hcho" to "HCHO",
 ).map { (key, label) ->
     val unit = when (key) { "voc", "nox" -> "index"; "hcho" -> "mg/m³"; else -> "µg/m³" }
     Pollutant(key, label, value = null, unit = unit, tier = "", color = "#94A3B8", goodBelow = null)

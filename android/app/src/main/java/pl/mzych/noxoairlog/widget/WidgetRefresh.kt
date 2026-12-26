@@ -30,11 +30,11 @@ import pl.mzych.noxoairlog.data.HistoryStore
 import pl.mzych.noxoairlog.data.Maintenance
 import pl.mzych.noxoairlog.data.NowData
 import pl.mzych.noxoairlog.data.REPORT_ZONE
-import pl.mzych.noxoairlog.data.TankNotes
+import pl.mzych.noxoairlog.data.NotesStore
 import pl.mzych.noxoairlog.data.buildDailyReport
 import pl.mzych.noxoairlog.data.fetchHistory
 import pl.mzych.noxoairlog.data.fetchNow
-import pl.mzych.noxoairlog.data.fetchTankNotes
+import pl.mzych.noxoairlog.data.tankNotes
 import pl.mzych.noxoairlog.data.predictMaintenance
 import java.io.File
 import java.time.LocalDate
@@ -83,7 +83,7 @@ fun scheduleWidgetRefresh(context: Context) {
         PeriodicWorkRequestBuilder<WidgetWorker>(30, TimeUnit.MINUTES).build())
 }
 
-/** Refresh right now: the button, or a widget just added. */
+/** Refresh right now: the button, a tap that opens the app, or a widget just added. */
 fun refreshWidgetsNow(context: Context) {
     WorkManager.getInstance(context).enqueueUniqueWork(ONCE, ExistingWorkPolicy.KEEP,
         OneTimeWorkRequestBuilder<WidgetWorker>().addTag(ONCE).setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST).build())
@@ -121,9 +121,9 @@ class WidgetWorker(context: Context, params: WorkerParameters) : CoroutineWorker
         if (!needHistory) return WidgetStore.save(applicationContext, now, history, null, null)
         HistoryStore.sync(applicationContext)
         val rows = HistoryStore.readings(applicationContext)
-        val notes = runCatching { fetchTankNotes() }.onFailure { if (it is CancellationException) throw it }.getOrNull()
+        val notes = NotesStore.refresh(applicationContext).tankNotes()
         val (maintenance, report) = withContext(Dispatchers.Default) {
-            predictMaintenance(rows, notes ?: TankNotes()) to buildDailyReport(rows, LocalDate.now(REPORT_ZONE), AppSettings.thresholds)
+            predictMaintenance(rows, notes) to buildDailyReport(rows, LocalDate.now(REPORT_ZONE), AppSettings.thresholds)
         }
         WidgetStore.save(applicationContext, now, history, maintenance, report)
     }

@@ -32,7 +32,7 @@ const val MIST_LITRES_PER_HOUR = 0.21
 
 /**
  * What the purifier used up in a period: runtime, misting and the water it took, tank refills
- * (tank alert clearing, like the dashboard) and filter life (hflr) lost — a jump up of more than
+ * ([tankRefills], the same ones the State tab counts) and filter life (hflr) lost — a jump up of more than
  * 5 % is a filter replacement.
  */
 data class Usage(
@@ -47,7 +47,7 @@ data class Usage(
 )
 
 /** Port of _runtime_stats: time since the previous reading, capped at 15 min. */
-fun usage(rows: List<Reading>, start: Long, end: Long): Usage {
+fun usage(rows: List<Reading>, start: Long, end: Long, refillTimes: List<Long>): Usage {
     val sub = rows.between(start, end)
     var active = 0.0
     var mist = 0.0
@@ -56,9 +56,7 @@ fun usage(rows: List<Reading>, start: Long, end: Long): Usage {
         if (sub[i].powerOn) active += dt
         if (sub[i].misting) mist += dt
     }
-    val codes = sub.map { it.wacd.trim().uppercase() }.filter { it.isNotEmpty() }
-    val refills = if (codes.isEmpty()) null
-    else codes.indices.count { i -> i > 0 && codes[i] == "NONE" && codes[i - 1] != "NONE" }
+    val refills = if (sub.all { it.wacd.isBlank() }) null else refillTimes.count { it in start until end }
 
     val hflr = sub.mapNotNull { it.hflr }
     var used = 0.0
@@ -91,7 +89,7 @@ data class MonthlyReport(
     val prevUsage: Usage?,                          // previous month, same stretch; null = no data
 )
 
-fun buildMonthlyReport(allRows: List<Reading>, month: YearMonth, thresholds: Map<String, Double>): MonthlyReport {
+fun buildMonthlyReport(allRows: List<Reading>, month: YearMonth, thresholds: Map<String, Double>, notes: TankNotes): MonthlyReport {
     val rows = allRows.lastPerTimestamp()
     val isCurrent = month == YearMonth.now(REPORT_ZONE)
     val startZ = month.atDay(1).atStartOfDay(REPORT_ZONE)
@@ -108,6 +106,7 @@ fun buildMonthlyReport(allRows: List<Reading>, month: YearMonth, thresholds: Map
     }
 
     val inMonth = rows.between(start, end)
+    val refillTimes = tankRefills(rows, notes)
     // Routine: plain mean per weekday × hour, like the dashboard's pivot table.
     val routine = ROUTINE_METRICS.associateWith { metric ->
         val sum = Array(7) { DoubleArray(24) }
@@ -130,8 +129,8 @@ fun buildMonthlyReport(allRows: List<Reading>, month: YearMonth, thresholds: Map
         days = days,
         routine = routine,
         episodes = allEpisodes(inMonth, thresholds),
-        usage = usage(rows, start, end),
-        prevUsage = usage(rows, prevStartZ.toEpochSecond(), prevEnd).takeIf { it.activeHours > 0 || it.mistHours > 0 },
+        usage = usage(rows, start, end, refillTimes),
+        prevUsage = usage(rows, prevStartZ.toEpochSecond(), prevEnd, refillTimes).takeIf { it.activeHours > 0 || it.mistHours > 0 },
     )
 }
 

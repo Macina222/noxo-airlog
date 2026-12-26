@@ -103,14 +103,6 @@ suspend fun testCollector(baseUrl: String): NowData = withContext(Dispatchers.IO
     parseNow(getJson("/api/now", baseUrl.trim().trimEnd('/')))
 }
 
-/** Water-tank notes typed in the dashboard (pushed to the collector), from /api/events. */
-suspend fun fetchTankNotes(): TankNotes = withContext(Dispatchers.IO) {
-    val events = getJson("/api/events").getJSONArray("events")
-    val all = List(events.length()) { events.getJSONObject(it) }
-    fun times(type: String) = all.filter { it.optString("type") == type }.map { it.getLong("t") }.sorted()
-    TankNotes(refills = times("refill"), empties = times("tank_empty"), checks = times("tank_checked"))
-}
-
 /** The collector is reachable but predates POST /api/events (needs the v1.1 collector files). */
 class CollectorTooOld : Exception("The collector needs updating")
 
@@ -137,7 +129,7 @@ suspend fun postUserNote(t: Long, type: String, baseUrl: String = AppSettings.co
     }
 }
 
-/** All dashboard notes (time + type), oldest first — for the Charts spike causes. */
+/** All notes (time + type), oldest first. Use [NotesStore], which keeps a copy for when the collector is away. */
 suspend fun fetchUserNotes(): List<UserNote> = withContext(Dispatchers.IO) {
     val events = getJson("/api/events").getJSONArray("events")
     List(events.length()) { events.getJSONObject(it) }

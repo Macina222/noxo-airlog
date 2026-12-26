@@ -315,34 +315,34 @@ Decyzja użytkownika: wszystkie poniższe przed pracą nad 1.3. Numery 1–12 ja
    kolorową kartę i „43200 s ago”. → Od 15 min (`STALE_MIN` w `notify.py`) ostrzeżenie „No new readings for 12 h”.
 
 **Potem:**
-4. **`api.py` bez pętli restartu** (`collector/start.sh`) → `while true; do python -u '$DIR/api.py'; sleep 10; done`.
-5. **Raport miesięczny zawyża dolania wody** (`usage()` w `data/MonthlyReport.kt`): liczy każde mignięcie alarmu i pomija
+4. ✅ (26 grudnia 2026) **`api.py` bez pętli restartu** (`collector/start.sh`) → `while true; do python -u '$DIR/api.py'; sleep 10; done`.
+5. ✅ (26 grudnia 2026) **Raport miesięczny zawyża dolania wody** (`usage()` w `data/MonthlyReport.kt`): liczy każde mignięcie alarmu i pomija
    „No, just checking”. → Użyć `tankEvents()`, odjąć odpowiedzi „just checking”, dodać test.
-6. **Bez połączenia prognoza wody zapomina odpowiedzi** (`NowModel` w `NowScreen.kt`, `widget/WidgetRefresh.kt`: `notes ?: TankNotes()`;
+6. ✅ (26 grudnia 2026) **Bez połączenia prognoza wody zapomina odpowiedzi** (`NowModel` w `NowScreen.kt`, `widget/WidgetRefresh.kt`: `notes ?: TankNotes()`;
    w teście pasek skoczył z 3% do 31%). → Brać notatki z `NotesStore` (ma kopię na telefonie), usunąć `fetchTankNotes`.
    Pytanie „Water tank filled?” ma dalej zostawać bez zmian, gdy kolektor nie odpowiada (`nextTankQuestion`).
-7. **Literówka w `~/notify_config.json` po cichu wyłącza powiadomienia** (`load_json` w `collector/notify.py`): log mówi tylko
+7. ✅ (26 grudnia 2026; `setup.py --notify` też już nie nadpisuje takiego pliku) **Literówka w `~/notify_config.json` po cichu wyłącza powiadomienia** (`load_json` w `collector/notify.py`): log mówi tylko
    „No ntfy topic configured”. → Przy błędzie składni wypisać nazwę pliku i numer linii.
-8. **`gios_pm25_sensors` nieopisane** (`collector/notify.py`): pole wypełniał usunięty dashboard, `setup.py --notify` o nie nie pyta,
+8. ✅ (26 grudnia 2026) **`gios_pm25_sensors` nieopisane** (`collector/notify.py`): pole wypełniał usunięty dashboard, `setup.py --notify` o nie nie pyta,
    więc nowi użytkownicy mają prognozę smogu bez kalibracji. → Opisać w `docs/collector-setup.md`.
 9. ✅ (26 grudnia 2026, `collector/test_logger.py`) **`logger.py` bez testów** → jeden plik: `migrate_csv_header()`, zapis wiersza, błąd zapisu z punktu 1.
-10. **Outside rano może pokazywać wieczorne dane** (`TipsModel.refreshForever`): `delay` nie biegnie w głębokim śnie telefonu
+10. ✅ (26 grudnia 2026) **Outside rano może pokazywać wieczorne dane** (`TipsModel.refreshForever`): `delay` nie biegnie w głębokim śnie telefonu
     (wniosek z działania Androida, nieodtworzone). → Po powrocie do aplikacji odświeżyć, gdy `lastUpdated` ma ponad 30 min.
 
 **Porządki:**
-11. **Nieużywane**: `androidTestImplementation` (4 wpisy) i `testInstrumentationRunner`, `ui.test.manifest`, `ui.tooling`,
+11. ✅ (26 grudnia 2026) **Nieużywane**: `androidTestImplementation` (4 wpisy) i `testInstrumentationRunner`, `ui.test.manifest`, `ui.tooling`,
     `ui.tooling.preview`, ich wpisy w `libs.versions.toml`, `PlaceholderScreen` i `GreetingPreview` w `MainActivity.kt`
     (bez tego kopia repo buduje się i przechodzi testy); `DailyReportPrintTest.kt` oraz `backup_rules.xml`
     z atrybutem `fullBackupContent` (działa tylko poniżej Androida 12) — usunięcia tych dwóch jeszcze nie sprawdzono.
-12. **Diagnostyka ostrzega o baterii, której nie ma** (`checkCollectorPower` w `data/Diagnose.kt`) → `SKIP` dla
+12. ✅ (26 grudnia 2026) **Diagnostyka ostrzega o baterii, której nie ma** (`checkCollectorPower` w `data/Diagnose.kt`) → `SKIP` dla
     „no battery on this collector” (Raspberry Pi, komputer).
-13. **Drobiazgi**: opis w `run.py` mówi „every 30 s”, a jest co 120 s; `run.py --uninstall` na Windows nie zatrzymuje działającego
+13. ✅ (26 grudnia 2026) **Drobiazgi**: opis w `run.py` mówi „every 30 s”, a jest co 120 s; `run.py --uninstall` na Windows nie zatrzymuje działającego
     kolektora; ścieżki w pliku launchd bez zamiany znaków specjalnych XML (np. `&`); `setup.py` ustawia prawa `600` dopiero
     po zapisie pliku z hasłem; „VOC (LZO)” w angielskiej aplikacji (`LABELS` w `api.py`, `PLACEHOLDER_POLLUTANTS` w `NowScreen.kt`,
     potem przebudować dane demo).
 
 **Widżety:**
-14. **Kliknięcie widżetu ma go jednocześnie odświeżać** (prośba użytkownika, 26 grudnia 2026). Dziś dotknięcie tylko otwiera
+14. ✅ (26 grudnia 2026) **Kliknięcie widżetu ma go jednocześnie odświeżać** (prośba użytkownika, 26 grudnia 2026). Dziś dotknięcie tylko otwiera
     zakładkę (`AirLogWidget.Frame` w `widget/Widgets.kt`), a odświeża osobny przycisk. → Po dotknięciu otworzyć zakładkę
     i wywołać `refreshWidgetsNow`.
 

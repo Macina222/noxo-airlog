@@ -87,11 +87,13 @@ private fun checkCollectorApi(): Pair<CheckResult, JSONObject?> {
 }
 
 /** Same rules as check_collector_power in diagnose.py. */
-private fun checkCollectorPower(payload: JSONObject?): CheckResult {
+internal fun checkCollectorPower(payload: JSONObject?): CheckResult {
     val name = "Collector battery"
     if (payload == null) return CheckResult(name, CheckStatus.SKIP, "Skipped (collector API unreachable)")
     val bat = payload.optJSONObject("collector")
         ?: return CheckResult(name, CheckStatus.WARN, "Collector API does not report battery yet", "Update the collector (see the setup guide on GitHub).")
+    // Raspberry Pi or desktop computer (read_battery in api.py): nothing to check.
+    if (bat.optString("error") == "no battery on this collector") return CheckResult(name, CheckStatus.SKIP, "The collector has no battery")
     if (bat.has("error")) {
         return CheckResult(name, CheckStatus.WARN, bat.getString("error"),
             "On an Android collector: install the Termux:API app and run `pkg install termux-api` in Termux.")

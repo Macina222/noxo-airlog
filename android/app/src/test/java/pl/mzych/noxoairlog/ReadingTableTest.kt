@@ -4,6 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Test
+import pl.mzych.noxoairlog.data.TankNotes
 import pl.mzych.noxoairlog.data.AppSettings
 import pl.mzych.noxoairlog.data.Demo
 import pl.mzych.noxoairlog.data.Reading
@@ -104,7 +105,7 @@ class ReadingTableTest {
         val week = mondayOf(newestDay).minusWeeks(1)
         assertEquals(buildWeeklyReport(demo, week, thresholds), buildWeeklyReport(stored, week, thresholds))
         val month = YearMonth.from(newestDay)
-        assertEquals(buildMonthlyReport(demo, month, thresholds), buildMonthlyReport(stored, month, thresholds))
+        assertEquals(buildMonthlyReport(demo, month, thresholds, TankNotes()), buildMonthlyReport(stored, month, thresholds, TankNotes()))
         val from = demo.last().t - 7 * 86400
         assertEquals(spikeTimeline(demo, thresholds, emptyList(), from), spikeTimeline(stored, thresholds, emptyList(), from))
     }

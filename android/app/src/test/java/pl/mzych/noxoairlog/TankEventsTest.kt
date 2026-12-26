@@ -4,13 +4,18 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import pl.mzych.noxoairlog.data.AppSettings
 import pl.mzych.noxoairlog.data.HowKind
 import pl.mzych.noxoairlog.data.Reading
 import pl.mzych.noxoairlog.data.TankEvent
 import pl.mzych.noxoairlog.data.TankNotes
+import pl.mzych.noxoairlog.data.UserNote
+import pl.mzych.noxoairlog.data.buildMonthlyReport
 import pl.mzych.noxoairlog.data.pendingTankQuestion
 import pl.mzych.noxoairlog.data.predictMaintenance
 import pl.mzych.noxoairlog.data.tankEvents
+import pl.mzych.noxoairlog.data.tankNotes
+import java.time.YearMonth
 import java.time.ZoneOffset
 import java.time.ZonedDateTime
 
@@ -35,6 +40,18 @@ class TankEventsTest {
 
     @Test fun flickerIsOneEvent() =
         assertEquals(listOf(TankEvent(at(6, 14, 0), at(6, 14, 19), at(6, 14, 0))), tankEvents(flicker))
+
+    @Test fun monthlyReportCountsTankEventsNotFlickers() {
+        fun refills(notes: TankNotes) =
+            buildMonthlyReport(flicker, YearMonth.of(2026, 12), AppSettings.DEFAULT_THRESHOLDS, notes).usage.refills
+        assertEquals(1, refills(TankNotes()))
+        assertEquals(0, refills(TankNotes(checks = listOf(at(6, 14, 19)))))   // "No, just checking"
+    }
+
+    @Test fun userNotesBecomeTankNotes() {
+        val notes = listOf(UserNote(1, "refill"), UserNote(2, "tank_empty"), UserNote(3, "cooking"), UserNote(4, "tank_checked"))
+        assertEquals(TankNotes(listOf(1), listOf(2), listOf(4)), notes.tankNotes())
+    }
 
     @Test fun noWacdNoEvents() {
         val r = rows(Triple("", at(1, 10, 0), at(1, 11, 0)))

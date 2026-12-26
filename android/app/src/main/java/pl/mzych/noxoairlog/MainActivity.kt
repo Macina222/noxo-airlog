@@ -2,6 +2,7 @@ package pl.mzych.noxoairlog
 
 import pl.mzych.noxoairlog.data.TileTarget
 import pl.mzych.noxoairlog.widget.WidgetStore
+import pl.mzych.noxoairlog.widget.refreshWidgetsNow
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -47,7 +48,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import android.graphics.Color
 import androidx.activity.SystemBarStyle
@@ -78,6 +78,7 @@ class MainActivity : ComponentActivity() {
 
     private fun readLink(intent: Intent?) {
         if (intent?.data?.scheme != "noxoairlog") return
+        refreshWidgetsNow(applicationContext)   // tapping a widget refreshes it too, even if the app is closed again at once
         AppTab.entries.firstOrNull { it.name.equals(intent.data?.host, ignoreCase = true) }?.let { linkedTab = it }
     }
 
@@ -494,21 +495,4 @@ private suspend fun PagerState.slideTo(page: Int, spec: AnimationSpec<Float>) {
     val from = currentPage
     if (abs(page - from) > 1) scrollToPage(if (page > from) page - 1 else page + 1)
     animateScrollToPage(page, animationSpec = spec)
-}
-
-// Simple screen with a title and one line of text, used until the real screens exist.
-@Composable
-fun PlaceholderScreen(title: String, description: String, modifier: Modifier = Modifier) {
-    Column(modifier = modifier.padding(16.dp)) {
-        Text(text = title, style = MaterialTheme.typography.headlineMedium)
-        Text(text = description, style = MaterialTheme.typography.bodyLarge)
-    }
-}
-
-@Preview(showBackground = true)
-@Composable
-fun GreetingPreview() {
-    NoxoAirLogTheme {
-        DysonApp()
-    }
 }

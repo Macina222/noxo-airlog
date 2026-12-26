@@ -6,7 +6,7 @@
   "tier": "Moderate",
   "color": "#EAB308",
   "dominant_key": "voc",
-  "dominant_label": "VOC (LZO)",
+  "dominant_label": "VOC",
   "dominant_value": 4.3,
   "dominant_unit": "index"
  },
@@ -28,7 +28,7 @@
    "good_below": 51.0
   },
   "voc": {
-   "label": "VOC (LZO)",
+   "label": "VOC",
    "value": 4.3,
    "unit": "index",
    "tier": "Moderate",

@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.async
@@ -16,6 +17,7 @@ import pl.mzych.noxoairlog.data.ForecastHour
 import pl.mzych.noxoairlog.data.OutdoorNow
 import pl.mzych.noxoairlog.data.fetchForecast
 import pl.mzych.noxoairlog.data.fetchOutdoorNow
+import java.time.Duration
 import java.time.Instant
 
 private const val TIPS_REFRESH_MS = 30 * 60 * 1000L
@@ -62,6 +64,10 @@ class TipsModel(private val loader: suspend (lat: Double, lon: Double) -> Pair<O
         restartCount++
     }
 
+    /** The timer in [refreshForever] stops while the phone sleeps, so the data can be older than it allows. */
+    fun isOutdated(now: Instant = Instant.now()): Boolean =
+        lastUpdated?.let { Duration.between(it, now).toMillis() > TIPS_REFRESH_MS } ?: (error != null)
+
     suspend fun refreshForever(lat: Double, lon: Double) {
         while (true) {
             refreshOnce(lat, lon)
@@ -94,12 +100,17 @@ suspend fun loadOutdoor(
     o.await() to f.await()
 }
 
-/** Creates the TipsModel once; reloads every 30 min, on pull, and when the home location changes. */
+/** Creates the TipsModel once; reloads every 30 min, on return to the app when older than that, on pull, and when the home location changes. */
 @Composable
 fun rememberTipsModel(): TipsModel {
     val model = remember { TipsModel { lat, lon -> loadOutdoor(lat, lon) } }
     LaunchedEffect(model.restartCount, AppSettings.homeLat, AppSettings.homeLon) {
         model.refreshForever(AppSettings.homeLat, AppSettings.homeLon)
+    }
+    // Back in the app, e.g. in the morning: don't show last evening's air as current.
+    LifecycleResumeEffect(model) {
+        if (model.isOutdated()) model.refresh()
+        onPauseOrDispose { }
     }
     return model
 }
