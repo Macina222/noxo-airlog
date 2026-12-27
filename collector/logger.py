@@ -1,6 +1,7 @@
 import csv, json, os, signal, sys, time, traceback
 from datetime import datetime, timezone
 import paho.mqtt.client as mqtt
+from control import Control
 
 HOME = os.path.expanduser("~")
 CFG = os.path.join(HOME, ".dyson_local.json")
@@ -64,6 +65,7 @@ COLS = ["timestamp_utc", "temp_c", "humidity_pct", "pm25", "pm10",
         "pm25_raw", "pm10_raw", "voc", "nox", "hcho", "hcho_raw"] + list(STATE_KEYS)
 state = {}
 last_ts = None
+control = None  # control.py: commands from the app; set when the logger runs
 
 def migrate_csv_header():
     if not os.path.exists(OUT):
@@ -143,6 +145,8 @@ def process_message(msg):
     if not isinstance(j, dict) or not j.get("msg"):
         return
     m = j["msg"]
+    if control and m in ("CURRENT-STATE", "STATE-CHANGE"):
+        control.on_message(j)
     if m not in seen_msgs:
         print(now(), "new message type:", m, "on", msg.topic.split("/")[-1], flush=True)
     seen_msgs[m] = {"topic": msg.topic.split("/", 2)[-1], "at": now()}
@@ -167,6 +171,9 @@ if __name__ == "__main__":
     cl.username_pw_set(serial, cfg["pw"])
     cl.on_connect, cl.on_disconnect, cl.on_message = on_connect, on_disconnect, on_message
     cl.reconnect_delay_set(min_delay=10, max_delay=120)
+    # QoS 0: paho would repeat a QoS 1 command after a reconnect, long after the app said that it failed.
+    control = Control(root, lambda payload: cl.publish(f"{root}/{serial}/command", json.dumps(payload)), cl.is_connected)
+    control.serve()
 
     stop = False
     def handle(*a):

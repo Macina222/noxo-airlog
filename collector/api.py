@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 import csv
+import http.client
 import io
+import ipaddress
 import json
 import math
 import os
@@ -12,11 +14,17 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
+import control
+
 PORT = 8000
 
-# Sent in /api/now. Raise by 1 when the app needs something new from the collector files, together with
-# MIN_COLLECTOR_API in the app's data/DysonApi.kt: older collectors then get the app's "Update the collector" pop-up.
-API_VERSION = 1
+# Sent in /api/now. Raise by 1 when the collector offers the app something new. Raise MIN_COLLECTOR_API in the app's
+# data/DysonApi.kt too only when the app can't do without it: older collectors then get "Update the collector".
+# 2 = control and pairing (control.py); older collectors only lack them.
+API_VERSION = 2
+
+# Control works only over Tailscale, which encrypts the traffic: these are its addresses.
+TAILSCALE = ipaddress.ip_network("100.64.0.0/10")
 
 # Where to look for env.csv. $DYSON_DATA_DIR (set by run.py --data-dir) wins; ~/DysonData is the
 # default on a Raspberry Pi / laptop, ~/storage/shared/DysonData on a Termux phone (see logger.py).
@@ -589,6 +597,8 @@ class Handler(BaseHTTPRequestHandler):
             elif parsed.path == "/api/events":
                 payload = json.dumps(build_events_payload()).encode("utf-8")
                 self._send(200, payload, "application/json; charset=utf-8")
+            elif parsed.path == "/api/control":
+                self._pass_to_logger("GET", parsed.path)
             elif parsed.path in ("/", "/index.html"):
                 self._send(200, MOBILE_HTML.encode("utf-8"), "text/html; charset=utf-8")
             else:
@@ -597,8 +607,26 @@ class Handler(BaseHTTPRequestHandler):
             err = json.dumps({"error": str(exc)}).encode("utf-8")
             self._send(500, err, "application/json")
 
+    def _pass_to_logger(self, method: str, path: str, body: bytes | None = None):
+        """Control and pairing run in logger.py (control.py), which has the connection to the purifier."""
+        if ipaddress.ip_address(self.client_address[0]) not in TAILSCALE:
+            self._send(403, b'{"error":"control works only over Tailscale"}', "application/json")
+            return
+        headers = {k: self.headers[k] for k in ("Authorization", "Content-Type") if self.headers[k]}
+        conn = http.client.HTTPConnection("127.0.0.1", control.PORT, timeout=3 * control.CONFIRM_S)
+        try:
+            conn.request(method, path, body, headers)
+            answer = conn.getresponse()
+            status, payload = answer.status, answer.read()
+        except (OSError, http.client.HTTPException):
+            status, payload = 503, b'{"error":"the collector\'s logger is not answering"}'
+        finally:
+            conn.close()
+        self._send(status, payload, "application/json; charset=utf-8")
+
     def do_POST(self):
-        if urlparse(self.path).path != "/api/events":
+        path = urlparse(self.path).path
+        if path not in ("/api/events", "/api/control", "/api/pair"):
             self._send(404, b'{"error":"Not found"}', "application/json")
             return
         try:
@@ -607,6 +635,9 @@ class Handler(BaseHTTPRequestHandler):
             length = -1
         if not 0 < length <= PHONE_EVENT_MAX_BYTES:
             self._send(400, b'{"error":"Content-Length missing or too large"}', "application/json")
+            return
+        if path != "/api/events":
+            self._pass_to_logger("POST", path, self.rfile.read(length))
             return
         try:
             payload = add_phone_event(self.rfile.read(length))

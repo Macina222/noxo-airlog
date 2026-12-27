@@ -9,6 +9,7 @@ saved: afterwards logger.py talks to the purifier locally with the saved credent
     python setup.py --ip     only change the purifier's IP address (e.g. after a router change)
     python setup.py --check  only test the saved settings against the purifier
     python setup.py --notify set up push notifications (ntfy) — also offered at the end of the setup
+    python setup.py --code   show the code for pairing a phone that wants to control the purifier
     python setup.py --report collect what is needed to support a new purifier model and open the GitHub form
 
 Then start the collector: ./start.sh on a Termux phone, python run.py elsewhere.
@@ -28,6 +29,8 @@ import sys
 import threading
 import time
 from datetime import datetime, timezone
+
+from control import CODE_FILE
 
 HOME = os.path.expanduser("~")
 CFG = os.path.join(HOME, ".dyson_local.json")   # same file logger.py reads
@@ -337,12 +340,29 @@ def setup_notifications():
         print(f"  Couldn't send the test notification ({e}). Check the internet connection and run  python setup.py --notify")
 
 
+def show_code():
+    """The pairing code the app just asked for (control.py keeps it in a private file for 2 minutes)."""
+    try:
+        with open(CODE_FILE) as f:
+            saved = json.load(f)
+        left = int(saved["expires"] - time.time())
+        code = saved["code"]
+    except (OSError, ValueError, KeyError, TypeError):
+        left = 0
+    if left <= 0:
+        print("No code right now. In the app choose pairing with a code, then run this again.")
+        return False
+    print(f"Pairing code: {code}   (valid for {left} s)")
+    return True
+
+
 def main():
     p = argparse.ArgumentParser(description="Noxo AirLog collector setup")
     g = p.add_mutually_exclusive_group()
     g.add_argument("--ip", action="store_true", help="only change the purifier's IP address")
     g.add_argument("--check", action="store_true", help="only test the saved settings")
     g.add_argument("--notify", action="store_true", help="set up push notifications (ntfy)")
+    g.add_argument("--code", action="store_true", help="show the code for pairing a phone")
     g.add_argument("--report", action="store_true", help="send what's needed to support a new purifier model")
     args = p.parse_args()
 
@@ -350,6 +370,8 @@ def main():
     if args.notify:
         setup_notifications()
         sys.exit(0)
+    if args.code:
+        sys.exit(0 if show_code() else 1)
     saved = load()
     if args.report:
         if not saved:

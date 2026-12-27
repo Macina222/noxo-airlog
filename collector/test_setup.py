@@ -3,6 +3,7 @@ import contextlib
 import io
 import os
 import tempfile
+import time
 import json
 import unittest
 from unittest import mock
@@ -61,6 +62,27 @@ class NotifyConfigTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PairingCodeTest(unittest.TestCase):
+    def show(self, content):
+        out = io.StringIO()
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "code.json")
+            if content is not None:
+                with open(path, "w") as f:
+                    f.write(content)
+            with mock.patch.object(setup, "CODE_FILE", path), contextlib.redirect_stdout(out):
+                return setup.show_code(), out.getvalue()
+
+    def test_only_a_valid_code_is_shown(self):
+        ok, text = self.show(json.dumps({"code": "012345", "expires": time.time() + 60}))
+        self.assertTrue(ok)
+        self.assertIn("012345", text)
+        for content in (json.dumps({"code": "012345", "expires": time.time() - 1}), "broken", "[]", "{}", None):
+            ok, text = self.show(content)
+            self.assertFalse(ok)
+            self.assertNotIn("012345", text)
 
 
 class PrivateFileTest(unittest.TestCase):

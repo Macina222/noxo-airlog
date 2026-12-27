@@ -62,6 +62,14 @@ class LoggerTest(unittest.TestCase):
         self.assertEqual(list(rows[0]), logger.COLS)
         self.assertEqual((rows[0]["temp_c"], rows[0]["fpwr"], rows[0]["faults"]), ("20.5", "OFF", ""))
 
+    def test_control_gets_state_messages_only(self):
+        with mock.patch.object(logger, "control") as control:
+            logger.on_message(None, None, reading())
+            control.on_message.assert_not_called()
+            change = {"msg": "STATE-CHANGE", "mode-reason": "PRC", "product-state": {"nmod": ["OFF", "ON"]}}
+            logger.on_message(None, None, SimpleNamespace(topic="358K/S/status/current", payload=json.dumps(change).encode()))
+            control.on_message.assert_called_once_with(change)
+
     def test_failed_save_logs_the_error_and_ends_the_process(self):
         self.out.mkdir()  # opening a folder for writing raises OSError, like a full disk
         with mock.patch.object(logger.os, "_exit", side_effect=SystemExit) as end:

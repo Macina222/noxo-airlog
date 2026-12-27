@@ -1,7 +1,6 @@
 package pl.mzych.noxoairlog
 
 import org.json.JSONObject
-import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -33,6 +32,6 @@ class CollectorVersionTest {
     @Test fun repoCollectorMatchesTheApp() {
         val api = listOf("../../collector/api.py", "../collector/api.py").map(::File).first { it.exists() }
         val version = Regex("""(?m)^API_VERSION = (\d+)$""").find(api.readText())!!.groupValues[1].toInt()
-        assertEquals(MIN_COLLECTOR_API, version)
+        assertTrue("the app needs $MIN_COLLECTOR_API, api.py has $version", MIN_COLLECTOR_API <= version)
     }
 }

@@ -1,10 +1,14 @@
 """Checks for the collector's riskiest logic. Run:  python -m unittest discover collector"""
 import contextlib
+import http.client
 import io
+import ipaddress
 import json
 import tempfile
+import threading
 import unittest
 from datetime import datetime, timedelta, timezone
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from unittest import mock
 
@@ -246,6 +250,61 @@ class TankQuestionTest(unittest.TestCase):
             notify.run_once(cfg)
         self.assertEqual(len(sent), 1)
         self.assertEqual(sent[0][-1], "noxoairlog://state")
+class PassToLoggerTest(unittest.TestCase):
+    """/api/control and /api/pair: only over Tailscale, passed on to the server in logger.py."""
+    def serve(self, handler):
+        server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        return server.server_port
+
+    def call(self, method, path, body=None, **headers):
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
+        self.addCleanup(conn.close)
+        conn.request(method, path, body, headers)
+        r = conn.getresponse()
+        return r.status, r.read()
+
+    def setUp(self):
+        self.seen = seen = []
+
+        class Logger(BaseHTTPRequestHandler):
+            def do_POST(self):
+                body = self.rfile.read(int(self.headers["Content-Length"]))
+                seen.append((self.path, self.headers["Authorization"], self.headers["Content-Type"], body))
+                self.send_response(504)
+                self.end_headers()
+                self.wfile.write(b'{"error":"x"}')
+            do_GET = lambda self: (seen.append(self.path), self.send_response(200), self.end_headers())
+
+            def log_message(self, *a):
+                pass
+
+        self.port = self.serve(api.Handler)
+        for p in (mock.patch.object(api.control, "PORT", self.serve(Logger)),
+                  mock.patch.object(api, "TAILSCALE", ipaddress.ip_network("127.0.0.0/8"))):
+            p.start()
+            self.addCleanup(p.stop)
+
+    def test_request_and_answer_pass_unchanged(self):
+        answer = self.call("POST", "/api/control", b'{"night":true}', Authorization="Bearer k",
+                           **{"Content-Type": "application/json"})
+        self.assertEqual(answer, (504, b'{"error":"x"}'))
+        self.assertEqual(self.seen, [("/api/control", "Bearer k", "application/json", b'{"night":true}')])
+        self.assertEqual(self.call("GET", "/api/control")[0], 200)
+
+    def test_other_networks_are_refused(self):
+        with mock.patch.object(api, "TAILSCALE", ipaddress.ip_network("100.64.0.0/10")):
+            for method, path, body in (("GET", "/api/control", None), ("POST", "/api/control", "{}"), ("POST", "/api/pair", "{}")):
+                self.assertEqual(self.call(method, path, body)[0], 403)
+        self.assertEqual(self.seen, [])
+
+    def test_logger_away(self):
+        with mock.patch.object(api.control, "PORT", 1):
+            self.assertEqual(self.call("GET", "/api/control")[0], 503)
+
+
 class ConfigTest(unittest.TestCase):
     def test_typo_in_config_names_the_file_and_line(self):
         with tempfile.TemporaryDirectory() as d:
