@@ -1,0 +1,244 @@
+package pl.mzych.noxoairlog.data
+
+import android.content.Context
+import android.content.SharedPreferences
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONException
+import org.json.JSONObject
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.InetAddress
+import java.net.URL
+
+/*
+ * Purifier control and pairing: the app's side of collector/control.py (/api/control, /api/pair).
+ * Design: docs/superpowers/specs/2026-12-27-purifier-control-design.md
+ */
+
+/** Fan speed (1–10) or target humidity (30–70 % in steps of 5), or left to the purifier. */
+sealed interface Level {
+    data object Auto : Level
+    data class Fixed(val value: Int) : Level
+}
+
+sealed interface Oscillation {
+    data object Off : Oscillation
+    data object Breeze : Oscillation
+    /** 45° or 90°. */
+    data class Preset(val degrees: Int) : Oscillation
+    /** Both ends within 5–355° and at least 30° apart; equal ends = a fixed direction. */
+    data class Range(val from: Int, val to: Int) : Oscillation
+}
+
+/** One command. The collector checks the values (command_data in control.py). */
+sealed interface Setting {
+    data class Power(val on: Boolean) : Setting
+    data class Night(val on: Boolean) : Setting
+    data class Humidifier(val on: Boolean) : Setting
+    data class Fan(val speed: Level) : Setting
+    data class Humidity(val target: Level) : Setting
+    data class Oscillate(val oscillation: Oscillation) : Setting
+    /** 0 (off) or 15–540 minutes. */
+    data class Timer(val minutes: Int) : Setting
+}
+
+internal fun Setting.toJson(): JSONObject = when (this) {
+    is Setting.Power -> JSONObject().put("power", on)
+    is Setting.Night -> JSONObject().put("night", on)
+    is Setting.Humidifier -> JSONObject().put("humidifier", on)
+    is Setting.Fan -> JSONObject().put("fan", speed.toJson())
+    is Setting.Humidity -> JSONObject().put("humidity", target.toJson())
+    is Setting.Oscillate -> JSONObject().put("oscillation", when (oscillation) {
+        Oscillation.Off -> "off"
+        Oscillation.Breeze -> "breeze"
+        is Oscillation.Preset -> oscillation.degrees
+        is Oscillation.Range -> JSONArray(listOf(oscillation.from, oscillation.to))
+    })
+    is Setting.Timer -> JSONObject().put("timer", minutes)
+}
+
+private fun Level.toJson(): Any = when (this) {
+    Level.Auto -> "auto"
+    is Level.Fixed -> value
+}
+
+/** What the purifier last reported; null = not known yet. Newer than /api/now, which can be a minute behind. */
+data class ControlState(
+    val power: Boolean?,
+    val fan: Level?,
+    val night: Boolean?,
+    val humidifier: Boolean?,
+    val humidity: Level?,
+    val oscillation: Oscillation?,
+    val timerMinutes: Int?,   // minutes left, 0 = off
+)
+
+internal fun parseControlState(json: JSONObject): ControlState {
+    fun level(name: String): Level? = when (val v = json.opt(name)) {
+        "auto" -> Level.Auto
+        is Int -> Level.Fixed(v)
+        else -> null
+    }
+    return ControlState(
+        power = json.opt("power") as? Boolean,
+        fan = level("fan"),
+        night = json.opt("night") as? Boolean,
+        humidifier = json.opt("humidifier") as? Boolean,
+        humidity = level("humidity"),
+        oscillation = when (val v = json.opt("oscillation")) {
+            "off" -> Oscillation.Off
+            "breeze" -> Oscillation.Breeze
+            is Int -> Oscillation.Preset(v)
+            is JSONArray -> {
+                val from = v.opt(0) as? Int
+                val to = v.opt(1) as? Int
+                if (from != null && to != null) Oscillation.Range(from, to) else null
+            }
+            else -> null
+        },
+        timerMinutes = json.opt("timer") as? Int,
+    )
+}
+
+data class ControlInfo(
+    val supported: Boolean,     // false: commands for this purifier model were never tried
+    val connected: Boolean,     // the collector has a connection to the purifier
+    val paired: Boolean,
+    val state: ControlState?,   // only for a paired phone
+)
+
+enum class PairMethod { REMOTE, CODE }
+
+/** A started pairing; finish it with [PurifierControl.finishPairing] within [expiresInS]. */
+data class Pairing(val id: String, val expiresInS: Int)
+
+enum class ControlProblem {
+    NOT_PAIRED,          // pair (again)
+    NO_TAILSCALE,        // the collector's address is not a Tailscale one, or it sees this phone outside Tailscale
+    COLLECTOR_AWAY,      // no answer: Tailscale is off, or the collector is
+    COLLECTOR_TOO_OLD,   // from before 1.3: hide control
+    PURIFIER_AWAY,
+    NOT_CONFIRMED,       // sent, but the purifier did not report the change
+    CANT_PAIR_NOW,       // the purifier is off, or another phone is pairing (the message says which)
+    PAIRING_EXPIRED,
+    TOO_MANY,            // commands or wrong codes (the message says how long to wait)
+    REFUSED,             // wrong value, or a wrong pairing code (the message has the tries left)
+    DEMO,
+    FAILED,
+}
+
+/** [message] is the collector's own explanation when it sent one. */
+class ControlException(val problem: ControlProblem, message: String) : Exception(message)
+
+/** Its own file: settings.xml goes to the Google backup, the key must not. */
+internal const val CONTROL_PREFS = "control"
+private const val KEY = "key"
+
+class PurifierControl internal constructor(
+    private val prefs: SharedPreferences,
+    private val collectorUrl: () -> String,
+    private val demo: () -> Boolean,
+) {
+    constructor(context: Context) : this(
+        context.getSharedPreferences(CONTROL_PREFS, Context.MODE_PRIVATE),
+        { AppSettings.collectorUrl }, { AppSettings.demoMode },
+    )
+
+    suspend fun fetch(): ControlInfo = request("/api/control") { _, json ->
+        ControlInfo(
+            supported = json.getBoolean("supported"),
+            connected = json.getBoolean("connected"),
+            paired = json.getBoolean("paired"),
+            state = json.optJSONObject("state")?.let(::parseControlState),
+        )
+    }
+
+    /** Returns only when the purifier confirmed the change (up to about 10 s). */
+    suspend fun send(setting: Setting): ControlState = request("/api/control", setting.toJson()) { _, json ->
+        parseControlState(json.getJSONObject("state"))
+    }
+
+    /** [replaces]: this phone's own running pairing, to go from the remote to the code. */
+    suspend fun startPairing(method: PairMethod, replaces: String? = null): Pairing {
+        val body = JSONObject().put("method", method.name.lowercase()).putOpt("id", replaces)
+        return request("/api/pair", body) { _, json -> Pairing(json.getString("id"), json.getInt("expires_in")) }
+    }
+
+    /** true = paired and the key is saved; false = night mode was not pressed on the remote yet, ask again. */
+    suspend fun finishPairing(id: String, code: String? = null): Boolean =
+        request("/api/pair", JSONObject().put("id", id).putOpt("code", code)) { status, json ->
+            if (status == HttpURLConnection.HTTP_ACCEPTED) return@request false
+            prefs.edit().putString(KEY, json.getString("key")).commit()   // sent only once, so not apply()
+            true
+        }
+
+    private suspend fun <T> request(path: String, body: JSONObject? = null, read: (Int, JSONObject) -> T): T =
+        withContext(Dispatchers.IO) {
+            if (demo()) throw ControlException(ControlProblem.DEMO, "Demo mode has no purifier to control")
+            val key = prefs.getString(KEY, null)
+            val (status, text) = try {
+                exchange(URL(collectorUrl() + path), key, body)
+            } catch (e: IOException) {
+                throw ControlException(ControlProblem.COLLECTOR_AWAY, e.message ?: e.javaClass.simpleName)
+            }
+            if (status !in 200..299) {
+                // A newer key may have been saved while this request was on its way.
+                if (status == 401 && prefs.getString(KEY, null) == key) prefs.edit().remove(KEY).commit()
+                val why = try { JSONObject(text).optString("error") } catch (_: JSONException) { "" }
+                throw ControlException(problemFor(status), why.ifEmpty { "Collector answered $status" })
+            }
+            try {
+                read(status, JSONObject(text))
+            } catch (_: JSONException) {
+                throw ControlException(ControlProblem.FAILED, "Unexpected answer from the collector")
+            }
+        }
+
+    private fun exchange(url: URL, key: String?, body: JSONObject?): Pair<Int, String> {
+        // api.py refuses other addresses too, but by then the key has crossed the network unencrypted.
+        if (!InetAddress.getAllByName(url.host).all(::isTailscale)) {
+            throw ControlException(ControlProblem.NO_TAILSCALE, "Control works only over Tailscale")
+        }
+        val connection = url.openConnection() as HttpURLConnection
+        connection.connectTimeout = 5_000
+        connection.readTimeout = 16_000   // api.py waits up to 15 s for the logger
+        connection.instanceFollowRedirects = false   // never take the key to another address
+        try {
+            if (key != null) connection.setRequestProperty("Authorization", "Bearer $key")
+            if (body != null) {
+                connection.requestMethod = "POST"
+                connection.doOutput = true
+                connection.setRequestProperty("Content-Type", "application/json")
+                connection.outputStream.use { it.write(body.toString().toByteArray()) }
+            }
+            val status = connection.responseCode
+            val stream = if (status < 400) connection.inputStream else connection.errorStream
+            return status to (stream?.bufferedReader()?.use { it.readText() } ?: "")
+        } finally {
+            connection.disconnect()
+        }
+    }
+}
+
+private fun problemFor(status: Int): ControlProblem = when (status) {
+    400 -> ControlProblem.REFUSED
+    401 -> ControlProblem.NOT_PAIRED
+    403 -> ControlProblem.NO_TAILSCALE
+    404, 405, 501 -> ControlProblem.COLLECTOR_TOO_OLD   // like postUserNote
+    409 -> ControlProblem.CANT_PAIR_NOW
+    410 -> ControlProblem.PAIRING_EXPIRED
+    429 -> ControlProblem.TOO_MANY
+    503 -> ControlProblem.PURIFIER_AWAY
+    504 -> ControlProblem.NOT_CONFIRMED
+    else -> ControlProblem.FAILED
+}
+
+/** 100.64.0.0/10 or fd7a:115c:a1e0::/48. This device itself also counts: nothing leaves it. */
+internal fun isTailscale(address: InetAddress): Boolean {
+    val b = address.address.map { it.toInt() and 0xFF }
+    return address.isLoopbackAddress ||
+        (b.size == 4 && b[0] == 100 && b[1] in 64..127) ||
+        b.take(6) == listOf(0xfd, 0x7a, 0x11, 0x5c, 0xa1, 0xe0)
+}

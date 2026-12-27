@@ -47,7 +47,8 @@ schedules (fixed hours, the phone's alarm, sunset to sunrise). They will use the
 - The collector sees Tailscale clients as `100.x`.
 
 The limits in the table (timer range, humidity steps, angles) come from other projects, mainly a driver tested on the same
-model, 358K (`rtuzakli/dyson-smartthings-edge`). Only one or two values of each setting were tried.
+model, 358K (`rtuzakli/dyson-smartthings-edge`). The ends of the fan, humidity and timer limits and the widest range were
+confirmed in step 4; the 30° minimum was not tried.
 
 | Setting | Values the API accepts | Sent to the purifier |
 |---|---|---|
@@ -142,9 +143,12 @@ the keys, in `~/airlog_keys.json` (private file). Deleting it unpairs all phones
 ## Order of work
 
 1. **Trial on the purifier: done** (results above).
-2. `control.py` with tests, then `logger.py`, `api.py`, `setup.py --code`: **done, not deployed**.
-3. `data/Control.kt` with tests.
-4. Deploy, then pair and try every setting on the real purifier.
+2. `control.py` with tests, then `logger.py`, `api.py`, `setup.py --code`: **done**.
+3. `data/Control.kt` with tests: **done**, not used by any screen yet.
+4. Deploy, then pair and try every setting on the real purifier: **done** (27 December 2026), from a computer over
+   Tailscale, not yet from the app. Pairing by code and by remote worked, and night mode was switched back after the press.
+   23 commands covering every setting, with fan 1 and 10, humidity 30 and 70, a 5–355° range, a fixed direction and a
+   timer of 15 and 540 minutes, were each confirmed in 0.3–1.2 s. The slowest was going back to fan AUTO.
 5. The screens: separate design.
 
 ## Tests
