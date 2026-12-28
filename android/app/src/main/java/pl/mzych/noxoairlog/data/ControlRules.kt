@@ -1,0 +1,124 @@
+package pl.mzych.noxoairlog.data
+
+import kotlin.math.roundToInt
+
+/* Rules and texts of the controls on the State tab. Design: docs/superpowers/specs/2026-12-28-state-controls-design.md */
+
+/** The app's own rule: night mode puts the fan at 4, but the purifier also takes a higher speed in it. */
+const val NIGHT_MAX = 4
+
+/** Sleep timer slider, minutes. */
+val TIMER_STEPS = listOf(0, 15, 30, 45, 60, 90, 120, 180, 240, 300, 360, 420, 480, 540)
+
+/** 180° and 350° are not presets on this model, so they are sent as ranges. */
+val HALF = Oscillation.Range(90, 270)
+val FULL = Oscillation.Range(5, 355)
+
+/** [speed] null = send nothing; [askNight] = say that night mode limits the fan. */
+data class FanChoice(val speed: Int?, val askNight: Boolean)
+
+private fun fanMax(night: Boolean) = if (night) NIGHT_MAX else 10
+
+/** − or + ([delta]). In Auto the first tap goes to the [last] speed chosen in the app. */
+fun fanStep(shown: Level?, last: Int, delta: Int, night: Boolean): FanChoice {
+    val from = (shown as? Level.Fixed)?.value ?: return FanChoice(last.coerceAtMost(fanMax(night)), false)
+    if (delta > 0 && from >= fanMax(night)) return FanChoice(null, askNight = night)
+    val to = (from + delta).coerceIn(1, fanMax(night))
+    return FanChoice(to.takeIf { it != from }, false)
+}
+
+fun fanDrag(wanted: Int, night: Boolean) = FanChoice(wanted.coerceIn(1, fanMax(night)), askNight = wanted > fanMax(night))
+
+/** − or + (5%). From Auto or off to the [last] target chosen in the app. */
+fun humidityStep(shown: Level?, on: Boolean, last: Int, delta: Int): Int =
+    if (on && shown is Level.Fixed) (shown.value + 5 * delta).coerceIn(30, 70) else last
+
+/** The first step that is not shorter than what is left. */
+fun timerIndex(minutes: Int): Int = TIMER_STEPS.indexOfFirst { it >= minutes }.takeIf { it >= 0 } ?: TIMER_STEPS.lastIndex
+
+/** A sweep from the slider, on its 10° grid; null when it is narrower than the 30° the collector accepts. */
+fun customRange(from: Float, to: Float): Oscillation.Range? {
+    fun onGrid(v: Float) = (5 + ((v - 5) / 10).roundToInt() * 10).coerceIn(5, 355)
+    return Oscillation.Range(onGrid(from), onGrid(to)).takeIf { it.to - it.from >= 30 }
+}
+
+/** What the cards say. [timer] null: not known without control (/api/now does not have it). */
+data class CardTexts(
+    val power: Boolean?,
+    val fan: String,
+    val night: String,
+    val humidifier: String,
+    val oscillation: String,
+    val timer: String?,
+    val airflow: String?,
+)
+
+private const val UNKNOWN = "—"
+
+private fun onOff(on: Boolean?) = when (on) { true -> "On"; false -> "Off"; null -> UNKNOWN }
+private fun side(front: Boolean?) = when (front) { true -> "Front"; false -> "Back"; null -> null }
+
+fun levelText(l: Level?, unit: String = ""): String = when (l) {
+    Level.Auto -> "Auto"
+    is Level.Fixed -> "${l.value}$unit"
+    null -> UNKNOWN
+}
+
+fun oscillationText(o: Oscillation?): String = when (o) {
+    null -> UNKNOWN
+    Oscillation.Off -> "Off"
+    Oscillation.Breeze -> "Breeze"
+    is Oscillation.Preset -> "${o.degrees}°"
+    HALF -> "180°"
+    FULL -> "350°"
+    is Oscillation.Range -> if (o.from == o.to) "Facing ${o.from}°" else "${o.from}–${o.to}°"
+}
+
+fun timerText(minutes: Int?): String = when {
+    minutes == null -> UNKNOWN
+    minutes == 0 -> "Off"
+    minutes < 60 -> "$minutes min"
+    minutes % 60 == 0 -> "${minutes / 60} h"
+    else -> "${minutes / 60} h ${minutes % 60} min"
+}
+
+fun cardTexts(s: ControlState) = CardTexts(
+    power = s.power,
+    fan = levelText(s.fan),
+    night = onOff(s.night),
+    humidifier = if (s.humidifier == false) "Off" else levelText(s.humidity, "%"),
+    oscillation = oscillationText(s.oscillation),
+    timer = timerText(s.timerMinutes),
+    airflow = side(s.airflowFront),
+)
+
+/** Without control: the same cards from /api/now. */
+fun cardTexts(d: NowData): CardTexts = CardTexts(
+    power = d.power.equals("ON", ignoreCase = true),
+    fan = if (d.fanSpeed.equals("AUTO", ignoreCase = true)) "Auto" else d.fanSpeed.toIntOrNull()?.toString() ?: UNKNOWN,
+    night = onOff(d.device.nightMode.takeIf { d.device.nightModeKnown }),
+    humidifier = when {
+        !d.device.humidifierOn -> "Off"
+        d.device.autoHumidity -> "Auto"
+        else -> d.targetHumidityPct?.let { "%.0f%%".format(it) } ?: UNKNOWN
+    },
+    // "off", "breeze", "45°", "custom 120°", "on" (oscillation_label in api.py)
+    oscillation = d.device.oscillation?.removePrefix("custom ")?.replaceFirstChar { it.uppercase() } ?: UNKNOWN,
+    timer = null,
+    airflow = d.device.airflow?.replaceFirstChar { it.uppercase() },
+)
+
+fun controlMessage(e: ControlException): String = when (e.problem) {
+    ControlProblem.COLLECTOR_AWAY -> "Can't reach the collector. Check that Tailscale is on."
+    ControlProblem.NO_TAILSCALE -> "Control works only over Tailscale. Set the collector's Tailscale address in Settings."
+    ControlProblem.PURIFIER_AWAY -> "The collector can't reach the purifier right now."
+    ControlProblem.NOT_CONFIRMED -> "The purifier didn't confirm the change."
+    ControlProblem.NOT_PAIRED -> "This phone is no longer paired."
+    ControlProblem.PAIRING_EXPIRED -> "The time ran out."
+    ControlProblem.COLLECTOR_TOO_OLD -> "Update the collector to control the purifier."
+    ControlProblem.DEMO -> "Demo mode has no purifier to control."
+    ControlProblem.FAILED -> "Something went wrong on the collector."
+    // The collector says which: the purifier is off or another phone is pairing, how long to wait, the tries left.
+    ControlProblem.CANT_PAIR_NOW, ControlProblem.TOO_MANY, ControlProblem.REFUSED ->
+        e.message.orEmpty().replaceFirstChar { it.uppercase() }.removeSuffix(".") + "."
+}
