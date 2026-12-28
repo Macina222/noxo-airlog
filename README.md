@@ -56,7 +56,6 @@ No purifier or collector yet? Tap **Try the demo** on the first screen: every ta
 | `collector/notify.py` | Push notifications through ntfy |
 | `collector/run.py` | Supervisor and autostart for Raspberry Pi / Linux / Windows / macOS |
 | `collector/start.sh` | Termux supervisor script (`termux-wake-lock`, `sshd`, `logger.py`, `api.py`, `notify.py`) |
-| `data/env.csv` | Sample telemetry CSV |
 
 ## Quick Start
 

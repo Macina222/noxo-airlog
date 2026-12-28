@@ -4,8 +4,10 @@ import http.client
 import io
 import ipaddress
 import json
+import socket
 import tempfile
 import threading
+import time
 import unittest
 from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -334,6 +336,42 @@ class PassToLoggerTest(unittest.TestCase):
     def test_logger_away(self):
         with mock.patch.object(api.control, "PORT", 1):
             self.assertEqual(self.call("GET", "/api/control")[0], 503)
+
+
+class PostEventTest(unittest.TestCase):
+    """POST /api/events through the real server."""
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.dir.cleanup)
+        self.file = Path(self.dir.name) / "phone.json"
+        for p in (mock.patch.object(api, "PHONE_EVENTS_FILE", self.file),
+                  # 0.6 s instead of a minute; fails when Handler has no time limit
+                  mock.patch.object(api.Handler, "timeout", (api.Handler.timeout or 0) / 100 or None)):
+            p.start()
+            self.addCleanup(p.stop)
+        server = ThreadingHTTPServer(("127.0.0.1", 0), api.Handler)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        self.port = server.server_port
+
+    def post(self, content_type):
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
+        self.addCleanup(conn.close)
+        body = json.dumps({"t": int(time.time()) - 60, "type": "refill"})
+        conn.request("POST", "/api/events", body, {"Content-Type": content_type} if content_type else {})
+        return conn.getresponse().status
+
+    def test_a_web_page_cannot_store_notes(self):
+        for content_type in ("text/plain", "application/x-www-form-urlencoded", None):
+            self.assertEqual(self.post(content_type), 400)
+        self.assertFalse(self.file.exists())
+        for content_type in ("application/json", "application/json; charset=utf-8"):
+            self.assertEqual(self.post(content_type), 200)
+
+    def test_silent_connection_is_closed(self):
+        with socket.create_connection(("127.0.0.1", self.port), timeout=3) as s:
+            self.assertEqual(s.recv(1), b"")
 
 
 class ConfigTest(unittest.TestCase):

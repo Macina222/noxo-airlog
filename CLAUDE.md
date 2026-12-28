@@ -52,7 +52,7 @@ or, when it isn't needed: `Your collector needs no update if it already works wi
 
 **Faults / water tank.** This model never sets `wacd` (always `NONE`). Warnings arrive as `CURRENT-FAULTS` on the separate `status/faults` topic (the purifier's broker rejects wildcard subscriptions, so `logger.py` subscribes to `status/current` and `status/faults` explicitly and sends `REQUEST-CURRENT-FAULTS` every minute). `faults` holds the non-OK entries, `;`-joined (e.g. `tnke=FAIL;ui02=FAIL`); `ui02=FAIL` seems permanent and harmless. Product warnings: `tnke` tank empty, `tnkp` tank present, `fltr` filter, `cldu` clean due. `api.effective_wacd` folds `tnke`/`tnkp` into `wacd` as `TNKE`/`TNKP`, so every `wacd != NONE` consumer works unchanged. The full latest payload is in `~/dyson_faults.json` and the message types seen are in `~/dyson_msgtypes.json`.
 
-- When you add a column, append it to `STATE_KEYS`/`COLS`. `migrate_csv_header()` rewrites an existing CSV's header on startup. Older rows, including the sample `data/env.csv`, can lack the newer columns, so consumers must accept missing columns.
+- When you add a column, append it to `STATE_KEYS`/`COLS`. `migrate_csv_header()` rewrites an existing CSV's header on startup. Older rows can lack the newer columns, so consumers must accept missing columns.
 - The "app" values, meaning the numbers shown in the MyDyson app, are derived from raw fields with this scaling:
   - `pm25_app = pm25_raw`
   - `pm10_app = pm10_raw`

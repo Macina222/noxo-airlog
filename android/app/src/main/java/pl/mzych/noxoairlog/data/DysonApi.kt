@@ -75,15 +75,7 @@ typealias History = Map<String, List<Double?>>
 /** [baseUrl] null = the saved collector, or the demo's sample data in demo mode. */
 private fun getJson(path: String, baseUrl: String? = null): JSONObject {
     if (baseUrl == null && AppSettings.demoMode) return Demo.json(path)
-    val connection = URL("${baseUrl ?: AppSettings.collectorUrl}$path").openConnection() as HttpURLConnection
-    connection.connectTimeout = 5_000
-    connection.readTimeout = 8_000
-    try {
-        val body = connection.inputStream.bufferedReader().use { it.readText() }
-        return JSONObject(body)
-    } finally {
-        connection.disconnect()
-    }
+    return JSONObject(httpGet("${baseUrl ?: AppSettings.collectorUrl}$path", connectMs = 5_000))
 }
 
 /** Downloads /api/now on a background thread (Dispatchers.IO) so the screen never freezes. */

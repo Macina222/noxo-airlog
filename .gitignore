@@ -49,6 +49,5 @@ android/.cxx/
 
 .superpowers/
 android/app/release/
-# CSVs the repo needs: demo-mode assets and the sample data
+# The CSV the repo needs: demo-mode assets
 !android/app/src/main/assets/demo/readings.csv
-!data/env.csv

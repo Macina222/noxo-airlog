@@ -3,6 +3,7 @@ package pl.mzych.noxoairlog.data
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import java.time.ZonedDateTime
 import kotlin.math.floor
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -71,7 +72,7 @@ fun buildDailyReport(allRows: List<Reading>, day: LocalDate, thresholds: Map<Str
     val elapsed = end - start
     val prevStartZ = dayStart.minusDays(1)
     val prevStart = prevStartZ.toEpochSecond()
-    val prevEnd = if (isToday) prevStartZ.plusSeconds(elapsed).toEpochSecond() else start
+    val prevEnd = if (isToday) sameStretch(prevStartZ, start, elapsed) else start
     return DailyReport(
         day = day,
         isToday = isToday,
@@ -79,6 +80,13 @@ fun buildDailyReport(allRows: List<Reading>, day: LocalDate, thresholds: Map<Str
         previous = dayStats(rows, prevStart, prevEnd, thresholds),
     )
 }
+
+/**
+ * End of the earlier period's part that is as long as the running one, which begins at [start]: a shorter month (or a day
+ * of 23 h) ends there.
+ */
+internal fun sameStretch(prevStart: ZonedDateTime, start: Long, elapsed: Long): Long =
+    min(start, prevStart.toEpochSecond() + elapsed)
 
 private fun overallScore(r: Reading): Pair<String, Double>? =
     POLLUTANT_KEYS.mapNotNull { k -> severityScore(r.value(k), k)?.let { k to it } }.maxByOrNull { it.second }

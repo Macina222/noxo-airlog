@@ -6,8 +6,6 @@ import android.net.NetworkCapabilities
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
-import java.net.HttpURLConnection
-import java.net.URL
 
 /*
  * "Diagnose setup" — the phone's version of diagnose.py: checks every link from this phone to the
@@ -49,10 +47,7 @@ private fun checkCollectorApi(): Pair<CheckResult, JSONObject?> {
     val url = "${AppSettings.collectorUrl}/api/now"
     val t0 = System.nanoTime()
     val payload = try {
-        val c = URL(url).openConnection() as HttpURLConnection
-        c.connectTimeout = 5_000
-        c.readTimeout = 8_000
-        try { JSONObject(c.inputStream.bufferedReader().use { it.readText() }) } finally { c.disconnect() }
+        JSONObject(httpGet(url, connectMs = 5_000))
     } catch (e: Exception) {
         return CheckResult("Collector API", CheckStatus.FAIL, "Unreachable (${e.message ?: e.javaClass.simpleName})",
             "Check that the collector is on and running, and that Tailscale is connected on it. Restarting it often helps.") to null

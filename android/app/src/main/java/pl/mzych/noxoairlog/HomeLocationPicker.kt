@@ -51,6 +51,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import pl.mzych.noxoairlog.data.AppSettings
+import pl.mzych.noxoairlog.data.GIOS_MAX_KM
 import pl.mzych.noxoairlog.data.GiosStation
 import pl.mzych.noxoairlog.data.Place
 import pl.mzych.noxoairlog.data.nearestStation
@@ -73,6 +74,7 @@ fun HomeLocationPicker(modifier: Modifier = Modifier) {
     var messageFor by remember { mutableStateOf<String?>(null) }
     var station by remember { mutableStateOf<GiosStation?>(null) }
     var stationFailed by remember { mutableStateOf(false) }
+    var noStation by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
     var results by remember { mutableStateOf<List<Place>>(emptyList()) }
     var searching by remember { mutableStateOf(false) }
@@ -84,8 +86,16 @@ fun HomeLocationPicker(modifier: Modifier = Modifier) {
     // Nearest GIOŚ station for the saved location (refreshes when the location changes).
     LaunchedEffect(lat, lon) {
         stationFailed = false
-        station = runCatching { nearestStation(lat, lon) }.getOrNull()
-        stationFailed = station == null
+        noStation = false
+        station = null
+        try {
+            station = nearestStation(lat, lon)
+            noStation = station == null
+        } catch (e: CancellationException) {
+            throw e   // another place was chosen: its own search sets these
+        } catch (e: Exception) {
+            stationFailed = true
+        }
     }
     // Search while typing; a new letter cancels the previous search, so only the latest results show.
     LaunchedEffect(query) {
@@ -157,6 +167,7 @@ fun HomeLocationPicker(modifier: Modifier = Modifier) {
             Text(
                 when {
                     station != null -> "Nearest GIOŚ station: ${station!!.name} · ${"%.1f".format(station!!.km)} km"
+                    noStation -> "No GIOŚ station within $GIOS_MAX_KM km, so the Open-Meteo model is used"
                     stationFailed -> "Nearest GIOŚ station: unavailable (no connection?)"
                     else -> "Nearest GIOŚ station: …"
                 },

@@ -97,7 +97,7 @@ fun buildMonthlyReport(allRows: List<Reading>, month: YearMonth, thresholds: Map
     val fullEnd = month.plusMonths(1).atDay(1).atStartOfDay(REPORT_ZONE).toEpochSecond()
     val end = if (isCurrent) min(fullEnd, (rows.lastOrNull()?.t ?: start) + 60) else fullEnd
     val prevStartZ = startZ.minusMonths(1)
-    val prevEnd = if (isCurrent) prevStartZ.plusSeconds(end - start).toEpochSecond() else start
+    val prevEnd = if (isCurrent) sameStretch(prevStartZ, start, end - start) else start
 
     val days = (1..month.lengthOfMonth()).map { d ->
         val s = month.atDay(d).atStartOfDay(REPORT_ZONE).toEpochSecond()

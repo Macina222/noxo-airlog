@@ -516,7 +516,7 @@ MOBILE_HTML = """<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Dyson PH2 Live</title>
+<title>Noxo AirLog</title>
 <style>
   body{margin:0;padding:16px;background:#0b1220;color:#f1f5f9;font-family:system-ui,-apple-system,sans-serif}
   .card{background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.1);border-radius:16px;padding:14px 16px;margin-bottom:12px}
@@ -526,7 +526,7 @@ MOBILE_HTML = """<!doctype html>
 </style>
 </head>
 <body>
-  <div id="aqi" class="card"><div class="lbl">Loading Dyson telemetry...</div></div>
+  <div id="aqi" class="card"><div class="lbl">Loading…</div></div>
   <div id="climate" class="grid"></div>
   <div id="pollutants" class="grid" style="margin-top:10px"></div>
   <div id="state" class="card" style="margin-top:10px"></div>
@@ -570,6 +570,10 @@ refresh(); setInterval(refresh, 30000);
 
 
 class Handler(BaseHTTPRequestHandler):
+    # A client that went silent would keep its thread forever. Also the limit for sending a whole answer: a page of
+    # /api/rows is about 400 kB, which takes a while over a slow mobile network.
+    timeout = 60
+
     def _send(self, code: int, body: bytes, content_type: str):
         self.send_response(code)
         self.send_header("Content-Type", content_type)
@@ -639,8 +643,13 @@ class Handler(BaseHTTPRequestHandler):
         if path != "/api/events":
             self._pass_to_logger("POST", path, self.rfile.read(length))
             return
+        body = self.rfile.read(length)
+        # A web page can't send this type to another address without asking first, and nothing here allows it (as in control.py).
+        if self.headers.get("Content-Type", "").split(";")[0].strip() != "application/json":
+            self._send(400, b'{"error":"Content-Type must be application/json"}', "application/json")
+            return
         try:
-            payload = add_phone_event(self.rfile.read(length))
+            payload = add_phone_event(body)
             self._send(200, json.dumps(payload).encode("utf-8"), "application/json; charset=utf-8")
         except ValueError as exc:
             self._send(400, json.dumps({"error": str(exc)}).encode("utf-8"), "application/json")
@@ -657,5 +666,5 @@ if __name__ == "__main__":
         source = str(find_csv())
     except FileNotFoundError:   # fresh install: logger.py hasn't written its first reading yet
         source = "no env.csv yet — waiting for logger.py"
-    print(f"Dyson API listening on http://0.0.0.0:{PORT} (reading {source})", flush=True)
+    print(f"API listening on http://0.0.0.0:{PORT} (reading {source})", flush=True)
     server.serve_forever()

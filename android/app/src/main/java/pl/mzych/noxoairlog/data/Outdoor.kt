@@ -25,6 +25,8 @@ import kotlin.math.sqrt
 
 private const val GIOS_API = "https://api.gios.gov.pl/pjp-api/v1/rest"
 private const val GIOS_MAX_AGE_H = 6.0
+/** Farther stations say nothing about the air at home: abroad, or far from any station, the model is used. */
+const val GIOS_MAX_KM = 50
 private val GIOS_OFFSET = ZoneOffset.ofHours(1)   // GIOŚ times are CET all year (no DST)
 private val GIOS_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")
 
@@ -94,7 +96,7 @@ fun parseSensorIds(json: String): Map<String, List<Int>> {
     return ids
 }
 
-/** Stations from station/findAll, closest first (great-circle distance, km rounded to 0.1). */
+/** Stations from station/findAll at most [GIOS_MAX_KM] away, closest first (great-circle distance, km rounded to 0.1). */
 fun nearestStations(stationsJson: String, lat: Double, lon: Double, max: Int = 6): List<GiosStation> {
     val rows = giosRows(stationsJson)
     return (0 until rows.length()).mapNotNull { i ->
@@ -102,7 +104,7 @@ fun nearestStations(stationsJson: String, lat: Double, lon: Double, max: Int = 6
         val sLat = s.optString("WGS84 φ N").toDoubleOrNull() ?: return@mapNotNull null
         val sLon = s.optString("WGS84 λ E").toDoubleOrNull() ?: return@mapNotNull null
         GiosStation(s.getInt("Identyfikator stacji"), s.optString("Nazwa stacji", "GIOŚ"), haversineKm(lat, lon, sLat, sLon))
-    }.sortedBy { it.km }.take(max).map { it.copy(km = round(it.km * 10) / 10) }
+    }.filter { it.km <= GIOS_MAX_KM }.sortedBy { it.km }.take(max).map { it.copy(km = round(it.km * 10) / 10) }
 }
 
 /** Newest non-null value of a sensor if it is at most 6 h old (port of _gios_latest for one sensor). */
@@ -155,9 +157,9 @@ fun haversineKm(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double 
 
 // --- network -----------------------------------------------------------------------------------
 
-internal fun httpGet(url: String, gios: Boolean = false, timeoutMs: Int = 8_000): String {
+internal fun httpGet(url: String, gios: Boolean = false, timeoutMs: Int = 8_000, connectMs: Int = timeoutMs): String {
     val c = URL(url).openConnection() as HttpURLConnection
-    c.connectTimeout = timeoutMs
+    c.connectTimeout = connectMs
     c.readTimeout = timeoutMs
     if (gios) {
         c.setRequestProperty("User-Agent", "NoxoAirLog/1.0")
@@ -175,7 +177,7 @@ private var stationsCache: String? = null
 
 private fun stationsJson(): String = stationsCache
     ?: httpGet("$GIOS_API/station/findAll?size=1000", gios = true, timeoutMs = 15_000)
-        .also { if (isUsableStationList(it)) stationsCache = it }
+        .also { check(isUsableStationList(it)) { "GIOŚ sent no stations" }; stationsCache = it }
 
 /** Sensor ids per station, also fixed: fetched once per app run (the dashboard caches them for 24 h). */
 private val sensorCache = mutableMapOf<Int, Map<String, List<Int>>>()
@@ -184,7 +186,7 @@ private fun sensorIds(stationId: Int): Map<String, List<Int>>? = sensorCache[sta
     ?: runCatching { parseSensorIds(httpGet("$GIOS_API/station/sensors/$stationId", gios = true)) }.getOrNull()
         ?.also { sensorCache[stationId] = it }
 
-/** Nearest GIOŚ station to a point (Settings → Home location). */
+/** Nearest GIOŚ station to a point (Settings → Home location); null = none within [GIOS_MAX_KM]. */
 suspend fun nearestStation(lat: Double, lon: Double): GiosStation? = withContext(Dispatchers.IO) {
     nearestStations(stationsJson(), lat, lon, max = 1).firstOrNull()
 }

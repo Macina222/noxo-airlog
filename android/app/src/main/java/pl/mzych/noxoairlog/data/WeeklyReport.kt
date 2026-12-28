@@ -35,7 +35,7 @@ fun buildWeeklyReport(allRows: List<Reading>, weekStart: LocalDate, thresholds: 
     val fullEnd = weekStart.plusDays(7).atStartOfDay(REPORT_ZONE).toEpochSecond()
     val end = if (isCurrent) min(fullEnd, (rows.lastOrNull()?.t ?: start) + 60) else fullEnd
     val prevStartZ = startZ.minusWeeks(1)
-    val prevEnd = if (isCurrent) prevStartZ.plusSeconds(end - start).toEpochSecond() else start
+    val prevEnd = if (isCurrent) sameStretch(prevStartZ, start, end - start) else start
 
     fun dayRange(d: LocalDate) =
         d.atStartOfDay(REPORT_ZONE).toEpochSecond() to d.plusDays(1).atStartOfDay(REPORT_ZONE).toEpochSecond()

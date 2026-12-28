@@ -421,7 +421,7 @@ Tryb demo: wszystkie zakładki (Now, Outside, State, Charts, Reports) mają dane
 odczytów z realistycznymi skokami (gotowanie, okno), zbiornik, filtr; wyraźny pasek „Demo data” na górze
 i łatwe wyjście do konfiguracji (z paska i z Settings). Demo nie może mieszać się z prawdziwą historią
 (osobne pliki / pamięć). Do przemyślenia przed startem: dane generowane w aplikacji czy dołączony plik
-(np. przycięty `data/env.csv`); Outside w demo — prawdziwa pogoda czy też sztuczna.
+(np. przycięty `env.csv`); Outside w demo — prawdziwa pogoda czy też sztuczna.
 
 ### Onboarding nowych użytkowników
 Ekran(y) pierwszego uruchomienia, krok po kroku, dla kogoś, kto ma tylko oczyszczacz i telefon:

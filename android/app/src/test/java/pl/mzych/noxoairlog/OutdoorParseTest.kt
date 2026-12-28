@@ -31,7 +31,14 @@ class OutdoorParseTest {
         assertEquals(550, st[0].id)
         assertEquals("Warszawa, ul. Wokalna", st[0].name)
         assertEquals(3.9, st[0].km, 1e-9)
-        assertEquals(listOf(550, 10956, 530, 20487, 989, 961), st.map { it.id })
+        assertEquals(listOf(550, 10956, 530, 20487), st.map { it.id })
+    }
+
+    /** GIOŚ covers only Poland: a station hundreds of km away says nothing about the home, the model does. */
+    @Test
+    fun farStationsDoNotCount() {
+        assertEquals(emptyList<Any>(), nearestStations(res("stations.json"), 51.51, -0.13))   // London
+        assertEquals(emptyList<Any>(), nearestStations(res("stations.json"), 52.52, 13.40))   // Berlin
     }
 
     @Test

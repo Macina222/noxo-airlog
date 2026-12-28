@@ -190,12 +190,11 @@ fun ReportsScreen(nowModel: NowModel, modifier: Modifier = Modifier, scroll: Scr
         val rows = HistoryStore.readings(context)
         first = firstDay(rows)
         val notes = NotesStore.cached(context).tankNotes()   // NowModel keeps the copy fresh
-        withContext(Dispatchers.Default) {
-            when (period) {
-                ReportPeriod.DAY -> report = buildDailyReport(rows, day, AppSettings.thresholds)
-                ReportPeriod.WEEK -> weekly = buildWeeklyReport(rows, weekStart, AppSettings.thresholds)
-                ReportPeriod.MONTH -> monthly = buildMonthlyReport(rows, month, AppSettings.thresholds, notes)
-            }
+        // Set outside withContext: a cancelled build still runs to its end, and must not replace the newer report.
+        when (period) {
+            ReportPeriod.DAY -> report = withContext(Dispatchers.Default) { buildDailyReport(rows, day, AppSettings.thresholds) }
+            ReportPeriod.WEEK -> weekly = withContext(Dispatchers.Default) { buildWeeklyReport(rows, weekStart, AppSettings.thresholds) }
+            ReportPeriod.MONTH -> monthly = withContext(Dispatchers.Default) { buildMonthlyReport(rows, month, AppSettings.thresholds, notes) }
         }
     }
 
