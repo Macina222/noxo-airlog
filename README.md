@@ -17,12 +17,12 @@ You can make it later with `setup.py --report`. Details: [docs/collector-setup.m
 ## Android app
 
 <p align="center">
-  <img src="img/android/now.png" width="32%" alt="Now: air quality, quick tiles, climate">
+  <img src="img/android/now.png" width="32%" alt="Now: air quality, quick tiles with a night mode switch, climate">
   <img src="img/android/outside.png" width="32%" alt="Outside: indoor vs outdoor air, 12 h forecast, airing advice">
   <img src="img/android/state.png" width="32%" alt="State: controls for the purifier and schedules">
 </p>
 <p align="center">
-  <img src="img/android/charts.png" width="32%" alt="Charts: full history with spike markers and a date picker (demo data)">
+  <img src="img/android/charts.png" width="32%" alt="Charts: full history with spike markers and a date picker">
   <img src="img/android/spikes.png" width="32%" alt="Spikes with suspected cause">
   <img src="img/android/reports.png" width="32%" alt="Daily report">
 </p>
