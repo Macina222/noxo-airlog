@@ -17,6 +17,7 @@ import pl.mzych.noxoairlog.data.ControlException
 import pl.mzych.noxoairlog.data.ControlInfo
 import pl.mzych.noxoairlog.data.ControlProblem
 import pl.mzych.noxoairlog.data.ControlState
+import pl.mzych.noxoairlog.data.PairedPhone
 import pl.mzych.noxoairlog.data.PurifierControl
 import pl.mzych.noxoairlog.data.Setting
 import pl.mzych.noxoairlog.data.controlMessage
@@ -28,6 +29,12 @@ enum class ControlKey { POWER, FAN, AIRFLOW, NIGHT, HUMIDIFIER, OSCILLATION, TIM
 class ControlModel(val control: PurifierControl, private val scope: CoroutineScope, val stepDelayMs: Long = 600) {
     /** null = not known (yet), or the collector can't be reached. */
     var info by mutableStateOf<ControlInfo?>(null)
+        private set
+    /** Why [info] is null; null while it is not known yet. */
+    var problem by mutableStateOf<ControlException?>(null)
+        private set
+    /** Phones that may control the purifier; null until [loadPhones]. */
+    var phones by mutableStateOf<List<PairedPhone>?>(null)
         private set
     /** Sent or about to be, not confirmed yet. */
     var pending by mutableStateOf<Map<ControlKey, Setting>>(emptyMap())
@@ -44,7 +51,13 @@ class ControlModel(val control: PurifierControl, private val scope: CoroutineSco
     private val oneRequest = Mutex()
 
     suspend fun refresh() = oneRequest.withLock {
-        info = try { control.fetch() } catch (_: ControlException) { null }
+        try {
+            info = control.fetch()
+            problem = null
+        } catch (e: ControlException) {
+            info = null
+            problem = e
+        }
         declined = control.pairingDeclined
     }
 
@@ -86,11 +99,37 @@ class ControlModel(val control: PurifierControl, private val scope: CoroutineSco
                     control.remember(before, setting)
                     info = info?.copy(state = after)
                 } catch (e: ControlException) {
-                    if (e.problem == ControlProblem.NOT_PAIRED) info = info?.copy(paired = false, state = null)
+                    if (e.problem == ControlProblem.NOT_PAIRED) unpaired()
                     failures = failures + (key to controlMessage(e))
                 }
             }
             pending = pending - key
+        }
+    }
+
+    private fun unpaired() {
+        info = info?.copy(paired = false, state = null)
+        phones = null
+    }
+
+    /** Returns the problem to show, or null. */
+    suspend fun loadPhones(): String? = changePhones { control.phones() }
+
+    /** Returns the problem to show, or null. */
+    suspend fun remove(phone: PairedPhone): String? = changePhones { control.removePhone(phone) }.also {
+        if (it == null && phone.thisPhone) {
+            unpaired()
+            declined = true
+        }
+    }
+
+    private suspend fun changePhones(request: suspend () -> List<PairedPhone>): String? = oneRequest.withLock {
+        try {
+            phones = request()
+            null
+        } catch (e: ControlException) {
+            if (e.problem == ControlProblem.NOT_PAIRED) unpaired()
+            controlMessage(e)
         }
     }
 

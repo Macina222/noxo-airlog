@@ -136,6 +136,7 @@ private enum class SettingsPage(val label: String) { SETTINGS("Settings"), ABOUT
 @Composable
 fun SettingsScreen(
     nowModel: NowModel,
+    controlModel: ControlModel,
     onBack: () -> Unit,
     onEditQuickTiles: () -> Unit,
     onOpenGuide: () -> Unit,
@@ -220,7 +221,7 @@ fun SettingsScreen(
                     Text("Reset to defaults", modifier = Modifier.padding(start = 8.dp))
                 }
                 HomeLocationSection()
-                AdvancedSection(nowModel, advancedOpen, { advancedOpen = it }, collectorCard, onOpenGuide)
+                AdvancedSection(nowModel, controlModel, advancedOpen, { advancedOpen = it }, collectorCard, onOpenGuide)
                 Spacer(Modifier.height(16.dp))
             }
         }
@@ -229,7 +230,7 @@ fun SettingsScreen(
 
 /** Rounded card with an icon + title on top. */
 @Composable
-private fun SettingsCard(icon: ImageVector, title: String, subtitle: String? = null, content: @Composable ColumnScope.() -> Unit) {
+internal fun SettingsCard(icon: ImageVector, title: String, subtitle: String? = null, content: @Composable ColumnScope.() -> Unit) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(28.dp),
@@ -488,6 +489,7 @@ private fun CreditsSection() {
 @Composable
 private fun AdvancedSection(
     nowModel: NowModel,
+    controlModel: ControlModel,
     expanded: Boolean,
     onExpandedChange: (Boolean) -> Unit,
     collectorCard: BringIntoViewRequester,
@@ -517,6 +519,7 @@ private fun AdvancedSection(
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Box(Modifier.bringIntoViewRequester(collectorCard)) { CollectorSection(nowModel, onOpenGuide) }
+                PairedPhonesCard(controlModel)
                 DiagnoseSection()
             }
         }

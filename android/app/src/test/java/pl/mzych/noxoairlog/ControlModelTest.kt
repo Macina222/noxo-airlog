@@ -14,6 +14,7 @@ import pl.mzych.noxoairlog.ControlKey.FAN
 import pl.mzych.noxoairlog.ControlKey.HUMIDIFIER
 import pl.mzych.noxoairlog.ControlKey.NIGHT
 import pl.mzych.noxoairlog.ControlKey.POWER
+import pl.mzych.noxoairlog.data.ControlProblem
 import pl.mzych.noxoairlog.data.Level.Fixed
 import pl.mzych.noxoairlog.data.Setting
 
@@ -176,5 +177,60 @@ class ControlModelTest : CollectorTest() {
         model.send(NIGHT, Setting.Night(true))
         settle()
         assertTrue(model.showPairCard)
+    }
+
+    // ── paired phones ──
+
+    private val both = """{"phones": [{"id": "a1", "name": "Xperia 1 VI", "paired": 1798700000, "this": false},
+        {"id": "b2", "name": "Pixel 11 Pro", "paired": 1798700001, "this": true}]}"""
+    private val none = """{"phones": []}"""
+    private val onlyOwn = """{"phones": [{"id": "b2", "name": "Pixel 11 Pro", "paired": 1798700001, "this": true}]}"""
+
+    @Test fun removingAnotherPhoneUpdatesTheList() = test { model ->
+        answer = both
+        assertNull(model.loadPhones())
+        assertEquals(listOf("Xperia 1 VI", "Pixel 11 Pro"), model.phones?.map { it.name })
+        answer = onlyOwn
+        assertNull(model.remove(model.phones!![0]))
+        assertEquals(listOf("Pixel 11 Pro"), model.phones?.map { it.name })
+        assertNotNull(model.state)
+    }
+
+    @Test fun removingThisPhoneEndsControl() = test { model ->
+        answer = both
+        model.loadPhones()
+        answer = none
+        assertNull(model.remove(model.phones!![1]))
+        assertFalse(model.info!!.paired)
+        assertNull(model.state)
+        assertNull(model.phones)
+        assertFalse(model.showPairCard)   // their own choice: no asking again
+    }
+
+    @Test fun failedRemovalKeepsTheList() = test { model ->
+        answer = both
+        model.loadPhones()
+        status = 503
+        assertEquals("The collector can't reach the purifier right now.", model.remove(model.phones!![1]))
+        assertEquals(2, model.phones?.size)
+        assertNotNull(model.state)
+    }
+
+    @Test fun listAfterRemovalByAnotherPhone() = test { model ->
+        status = 401
+        assertEquals("This phone is no longer paired.", model.loadPhones())
+        assertFalse(model.info!!.paired)
+        assertNull(model.phones)
+    }
+
+    @Test fun refreshSaysWhyThereIsNoControl() = test { model ->
+        assertNull(model.problem)
+        val good = url
+        url = "http://192.0.2.1:8000"
+        model.refresh()
+        assertEquals(ControlProblem.NO_TAILSCALE, model.problem?.problem)
+        url = good
+        model.refresh()
+        assertNull(model.problem)
     }
 }

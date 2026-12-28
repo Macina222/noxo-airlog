@@ -307,6 +307,7 @@ fun DysonApp(linkedTab: AppTab? = null, onLinkOpened: () -> Unit = {}) {
         ) {
             SettingsScreen(
                 nowModel = nowModel,
+                controlModel = controlModel,
                 onBack = { settingsOpen = false },
                 onEditQuickTiles = openTilesEditor,
                 onOpenGuide = openGuide,
