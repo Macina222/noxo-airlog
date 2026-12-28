@@ -2,19 +2,20 @@ package pl.mzych.noxoairlog.data
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.os.Build
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.InetAddress
+import java.net.URL
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
-import java.io.IOException
-import java.net.HttpURLConnection
-import java.net.InetAddress
-import java.net.URL
 
 /*
- * Purifier control and pairing: the app's side of collector/control.py (/api/control, /api/pair).
- * Design: docs/superpowers/specs/2026-12-27-purifier-control-design.md
+ * Purifier control and pairing: the app's side of collector/control.py (/api/control, /api/pair, /api/phones).
+ * Design: docs/superpowers/specs/2026-12-27-purifier-control-design.md and 2026-12-28-state-controls-design.md
  */
 
 /** Fan speed (1–10) or target humidity (30–70 % in steps of 5), or left to the purifier. */
@@ -42,6 +43,8 @@ sealed interface Setting {
     data class Oscillate(val oscillation: Oscillation) : Setting
     /** 0 (off) or 15–540 minutes. */
     data class Timer(val minutes: Int) : Setting
+    /** Front = cooling jet, back = diffused. */
+    data class Airflow(val front: Boolean) : Setting
 }
 
 internal fun Setting.toJson(): JSONObject = when (this) {
@@ -57,6 +60,7 @@ internal fun Setting.toJson(): JSONObject = when (this) {
         is Oscillation.Range -> JSONArray(listOf(oscillation.from, oscillation.to))
     })
     is Setting.Timer -> JSONObject().put("timer", minutes)
+    is Setting.Airflow -> JSONObject().put("airflow", if (front) "front" else "back")
 }
 
 private fun Level.toJson(): Any = when (this) {
@@ -73,6 +77,7 @@ data class ControlState(
     val humidity: Level?,
     val oscillation: Oscillation?,
     val timerMinutes: Int?,   // minutes left, 0 = off
+    val airflowFront: Boolean?,
 )
 
 internal fun parseControlState(json: JSONObject): ControlState {
@@ -99,6 +104,7 @@ internal fun parseControlState(json: JSONObject): ControlState {
             else -> null
         },
         timerMinutes = json.opt("timer") as? Int,
+        airflowFront = when (json.opt("airflow")) { "front" -> true; "back" -> false; else -> null },
     )
 }
 
@@ -113,6 +119,9 @@ enum class PairMethod { REMOTE, CODE }
 
 /** A started pairing; finish it with [PurifierControl.finishPairing] within [expiresInS]. */
 data class Pairing(val id: String, val expiresInS: Int)
+
+/** A phone that may control the purifier. [name] is its model, [pairedAt] epoch seconds. */
+data class PairedPhone(val id: String, val name: String, val pairedAt: Long, val thisPhone: Boolean)
 
 enum class ControlProblem {
     NOT_PAIRED,          // pair (again)
@@ -135,16 +144,25 @@ class ControlException(val problem: ControlProblem, message: String) : Exception
 /** Its own file: settings.xml goes to the Google backup, the key must not. */
 internal const val CONTROL_PREFS = "control"
 private const val KEY = "key"
+private const val DECLINED = "pairing_declined"
+private const val LAST_FAN = "last_fan"
+private const val LAST_HUMIDITY = "last_humidity"
+private const val LAST_OSCILLATION = "last_oscillation"
 
 class PurifierControl internal constructor(
     private val prefs: SharedPreferences,
     private val collectorUrl: () -> String,
     private val demo: () -> Boolean,
+    private val phoneName: String,
 ) {
     constructor(context: Context) : this(
         context.getSharedPreferences(CONTROL_PREFS, Context.MODE_PRIVATE),
-        { AppSettings.collectorUrl }, { AppSettings.demoMode },
+        // The model, not the name set in Android, which often has a person's name in it.
+        { AppSettings.collectorUrl }, { AppSettings.demoMode }, Build.MODEL,
     )
+
+    /** This phone's last started pairing: a new one replaces it, instead of waiting until it runs out. */
+    private var lastPairing: String? = null
 
     suspend fun fetch(): ControlInfo = request("/api/control") { _, json ->
         ControlInfo(
@@ -160,19 +178,55 @@ class PurifierControl internal constructor(
         parseControlState(json.getJSONObject("state"))
     }
 
-    /** [replaces]: this phone's own running pairing, to go from the remote to the code. */
-    suspend fun startPairing(method: PairMethod, replaces: String? = null): Pairing {
-        val body = JSONObject().put("method", method.name.lowercase()).putOpt("id", replaces)
+    suspend fun startPairing(method: PairMethod): Pairing {
+        val body = JSONObject().put("method", method.name.lowercase()).put("name", phoneName).putOpt("id", lastPairing)
         return request("/api/pair", body) { _, json -> Pairing(json.getString("id"), json.getInt("expires_in")) }
+            .also { lastPairing = it.id }
     }
 
     /** true = paired and the key is saved; false = night mode was not pressed on the remote yet, ask again. */
     suspend fun finishPairing(id: String, code: String? = null): Boolean =
         request("/api/pair", JSONObject().put("id", id).putOpt("code", code)) { status, json ->
             if (status == HttpURLConnection.HTTP_ACCEPTED) return@request false
-            prefs.edit().putString(KEY, json.getString("key")).commit()   // sent only once, so not apply()
+            // The key is sent only once, so not apply().
+            prefs.edit().putString(KEY, json.getString("key")).remove(DECLINED).commit()
             true
         }
+
+    suspend fun phones(): List<PairedPhone> = request("/api/phones") { _, json -> parsePhones(json) }
+
+    /** Returns the phones that are left. Removing this phone counts as "Don't pair": it was a choice, so no asking again. */
+    suspend fun removePhone(phone: PairedPhone): List<PairedPhone> =
+        request("/api/phones", JSONObject().put("remove", phone.id)) { _, json ->
+            val left = parsePhones(json)
+            if (phone.thisPhone) prefs.edit().remove(KEY).putString(DECLINED, "1").commit()
+            left
+        }
+
+    /** "Don't pair" on the State tab: pairing only from Settings. Kept here and not in settings.xml, so a new phone asks again. */
+    var pairingDeclined: Boolean
+        get() = prefs.getString(DECLINED, null) != null
+        set(on) = prefs.edit().run { if (on) putString(DECLINED, "1") else remove(DECLINED) }.apply()
+
+    /** What the controls go back to when Auto or "off" ends: the purifier does not report it then. */
+    val lastFan: Int get() = (last(LAST_FAN)?.fan as? Level.Fixed)?.value ?: 4
+    val lastHumidity: Int get() = (last(LAST_HUMIDITY)?.humidity as? Level.Fixed)?.value ?: 50
+    val lastOscillation: Oscillation get() = last(LAST_OSCILLATION)?.oscillation ?: Oscillation.Preset(90)
+
+    private fun last(name: String): ControlState? = prefs.getString(name, null)?.let { parseControlState(JSONObject(it)) }
+
+    /** After a confirmed [sent]; [before] is the state it changed. */
+    fun remember(before: ControlState?, sent: Setting) {
+        val (name, keep) = when (sent) {
+            is Setting.Fan -> LAST_FAN to sent.takeIf { it.speed is Level.Fixed }
+            is Setting.Humidity -> LAST_HUMIDITY to sent.takeIf { it.target is Level.Fixed }
+            is Setting.Oscillate -> LAST_OSCILLATION to
+                if (sent.oscillation != Oscillation.Off) sent
+                else before?.oscillation?.takeIf { it != Oscillation.Off }?.let(Setting::Oscillate)
+            else -> return
+        }
+        if (keep != null) prefs.edit().putString(name, keep.toJson().toString()).apply()
+    }
 
     private suspend fun <T> request(path: String, body: JSONObject? = null, read: (Int, JSONObject) -> T): T =
         withContext(Dispatchers.IO) {
@@ -220,6 +274,12 @@ class PurifierControl internal constructor(
             connection.disconnect()
         }
     }
+}
+
+private fun parsePhones(json: JSONObject): List<PairedPhone> {
+    val phones = json.getJSONArray("phones")
+    return List(phones.length()) { phones.getJSONObject(it) }
+        .map { PairedPhone(it.getString("id"), it.getString("name"), it.getLong("paired"), it.getBoolean("this")) }
 }
 
 private fun problemFor(status: Int): ControlProblem = when (status) {

@@ -1,9 +1,7 @@
 package pl.mzych.noxoairlog
 
-import android.content.SharedPreferences
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -16,81 +14,17 @@ import pl.mzych.noxoairlog.data.ControlProblem
 import pl.mzych.noxoairlog.data.Level
 import pl.mzych.noxoairlog.data.Oscillation
 import pl.mzych.noxoairlog.data.PairMethod
-import pl.mzych.noxoairlog.data.PurifierControl
+import pl.mzych.noxoairlog.data.PairedPhone
 import pl.mzych.noxoairlog.data.Setting
 import pl.mzych.noxoairlog.data.isTailscale
 import pl.mzych.noxoairlog.data.parseControlState
 import pl.mzych.noxoairlog.data.toJson
 import java.io.File
-import java.lang.reflect.Proxy
 import java.net.InetAddress
-import java.net.ServerSocket
-import java.util.concurrent.CopyOnWriteArrayList
-import kotlin.concurrent.thread
 
 /** data/Control.kt against a small local server that answers like collector/control.py. */
-class ControlTest {
-    private class Request(val line: String, val headers: Map<String, String>, val body: String)
-
-    private val server = ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"))
-    private val requests = CopyOnWriteArrayList<Request>()
-    private var status = 200
-    private var answer = "{}"
-    private var duringRequest = {}
-
-    init {
-        thread(isDaemon = true) {
-            while (!server.isClosed) runCatching {
-                server.accept().use { socket ->
-                    val input = socket.getInputStream().bufferedReader()
-                    val line = input.readLine()
-                    val headers = generateSequence { input.readLine()?.takeIf { it.isNotEmpty() } }
-                        .associate { it.substringBefore(":").lowercase() to it.substringAfter(":").trim() }
-                    val body = CharArray(headers["content-length"]?.toInt() ?: 0)
-                    var read = 0
-                    while (read < body.size) read += input.read(body, read, body.size - read)
-                    requests += Request(line, headers, String(body))
-                    duringRequest()
-                    socket.getOutputStream().write(
-                        "HTTP/1.1 $status X\r\nContent-Length: ${answer.length}\r\nConnection: close\r\n\r\n$answer".toByteArray())
-                }
-            }
-        }
-    }
-
-    @After fun close() = server.close()
-
-    /** SharedPreferences that keeps its strings in [saved]. */
-    private val saved = mutableMapOf<String, String>()
-    private val prefs: SharedPreferences = fake { name, args ->
-        when (name) {
-            "getString" -> saved[args[0]] ?: args[1]
-            "edit" -> editor
-            else -> error(name)
-        }
-    }
-    private val editor: SharedPreferences.Editor by lazy {
-        fake { name, args ->
-            when (name) {
-                "putString" -> editor.also { saved[args[0] as String] = args[1] as String }
-                "remove" -> editor.also { saved.remove(args[0]) }
-                "commit" -> true
-                "apply" -> null
-                else -> error(name)
-            }
-        }
-    }
-
-    private inline fun <reified T> fake(crossinline call: (String, Array<Any?>) -> Any?): T =
-        Proxy.newProxyInstance(T::class.java.classLoader, arrayOf(T::class.java)) { _, method, args ->
-            call(method.name, args ?: emptyArray())
-        } as T
-
-    private var demo = false
-    private var url = "http://127.0.0.1:${server.localPort}"
-    private val control = PurifierControl(prefs, { url }, { demo })
-
-    private fun pairedWith(key: String) = prefs.edit().putString("key", key).commit()
+class ControlTest : CollectorTest() {
+    private val control = newControl()
 
     private fun problemOf(block: suspend () -> Unit): ControlException {
         try {
@@ -121,6 +55,8 @@ class ControlTest {
         assertBody("""{"oscillation": 90}""", Setting.Oscillate(Oscillation.Preset(90)))
         assertBody("""{"oscillation": [90, 180]}""", Setting.Oscillate(Oscillation.Range(90, 180)))
         assertBody("""{"timer": 120}""", Setting.Timer(120))
+        assertBody("""{"airflow": "front"}""", Setting.Airflow(front = true))
+        assertBody("""{"airflow": "back"}""", Setting.Airflow(front = false))
     }
 
     @Test fun commandSendsTheKeyAndReturnsTheConfirmedState() {
@@ -139,7 +75,7 @@ class ControlTest {
 
     @Test fun stateIsRead() {
         val s = parseControlState(JSONObject("""{"power": true, "fan": 4, "night": false, "humidifier": true,
-            "humidity": "auto", "oscillation": [90, 180], "timer": 19}"""))
+            "humidity": "auto", "oscillation": [90, 180], "timer": 19, "airflow": "back"}"""))
         assertEquals(true, s.power)
         assertEquals(Level.Fixed(4), s.fan)
         assertEquals(false, s.night)
@@ -147,6 +83,8 @@ class ControlTest {
         assertEquals(Level.Auto, s.humidity)
         assertEquals(Oscillation.Range(90, 180), s.oscillation)
         assertEquals(19, s.timerMinutes)
+        assertEquals(false, s.airflowFront)
+        assertEquals(true, parseControlState(JSONObject("""{"airflow": "front"}""")).airflowFront)
     }
 
     @Test fun everyOscillationIsRead() {
@@ -159,10 +97,10 @@ class ControlTest {
 
     @Test fun unknownValuesAreNull() {
         for (json in listOf("{}", """{"power": null, "fan": null, "night": null, "humidifier": null, "humidity": null,
-            "oscillation": null, "timer": null}""")) {
+            "oscillation": null, "timer": null, "airflow": null}""")) {
             val s = parseControlState(JSONObject(json))
-            assertEquals(List(7) { null },
-                listOf(s.power, s.fan, s.night, s.humidifier, s.humidity, s.oscillation, s.timerMinutes))
+            assertEquals(List(8) { null },
+                listOf(s.power, s.fan, s.night, s.humidifier, s.humidity, s.oscillation, s.timerMinutes, s.airflowFront))
         }
     }
 
@@ -260,19 +198,21 @@ class ControlTest {
 
     // ── pairing ──
 
-    @Test fun pairingStarts() {
+    @Test fun pairingSendsTheModelName() {
         answer = """{"id": "p1", "expires_in": 60}"""
         val p = runBlocking { control.startPairing(PairMethod.REMOTE) }
         assertEquals("p1", p.id)
         assertEquals(60, p.expiresInS)
         assertEquals("POST /api/pair HTTP/1.1", requests.single().line)
-        assertEquals("""{"method":"remote"}""", requests.single().body)
+        assertEquals(JSONObject("""{"method": "remote", "name": "Pixel 11 Pro"}""").toString(), JSONObject(requests.single().body).toString())
     }
 
-    @Test fun codeCanReplaceTheRemote() {
-        answer = """{"id": "p2", "expires_in": 120}"""
-        runBlocking { control.startPairing(PairMethod.CODE, replaces = "p1") }
-        val body = JSONObject(requests.single().body)
+    /** From the remote to the code, or after closing the sheet: otherwise the collector says that another phone is pairing. */
+    @Test fun newPairingReplacesThisPhonesLastOne() {
+        answer = """{"id": "p1", "expires_in": 60}"""
+        runBlocking { control.startPairing(PairMethod.REMOTE) }
+        runBlocking { control.startPairing(PairMethod.CODE) }
+        val body = JSONObject(requests.last().body)
         assertEquals("code", body.getString("method"))
         assertEquals("p1", body.getString("id"))
     }
@@ -290,5 +230,70 @@ class ControlTest {
         assertTrue(runBlocking { control.finishPairing("p1", code = "012345") })
         assertEquals("012345", JSONObject(requests.single().body).getString("code"))
         assertEquals(mapOf("key" to "k"), saved)
+    }
+
+    @Test fun pairingClearsDeclined() {
+        control.pairingDeclined = true
+        assertTrue(newControl().pairingDeclined)
+        answer = """{"key": "k"}"""
+        runBlocking { control.finishPairing("p1") }
+        assertFalse(newControl().pairingDeclined)
+    }
+
+    // ── paired phones ──
+
+    private val other = PairedPhone("a1", "Xperia 1 VI", 1_798_700_000, thisPhone = false)
+    private val own = PairedPhone("b2", "Pixel 11 Pro", 1_798_700_001, thisPhone = true)
+
+    @Test fun phonesAreRead() {
+        pairedWith("abc")
+        answer = """{"phones": [{"id": "a1", "name": "Xperia 1 VI", "paired": 1798700000, "this": false},
+            {"id": "b2", "name": "Pixel 11 Pro", "paired": 1798700001, "this": true}]}"""
+        assertEquals(listOf(other, own), runBlocking { control.phones() })
+        assertEquals("GET /api/phones HTTP/1.1", requests.single().line)
+        assertEquals("Bearer abc", requests.single().headers["authorization"])
+    }
+
+    @Test fun removingAnotherPhoneKeepsTheKey() {
+        pairedWith("abc")
+        answer = """{"phones": [{"id": "b2", "name": "Pixel 11 Pro", "paired": 1798700001, "this": true}]}"""
+        assertEquals(listOf(own), runBlocking { control.removePhone(other) })
+        assertEquals("POST /api/phones HTTP/1.1", requests.single().line)
+        assertEquals("""{"remove":"a1"}""", requests.single().body)
+        assertEquals(mapOf("key" to "abc"), saved)
+        assertFalse(control.pairingDeclined)
+    }
+
+    @Test fun removingThisPhoneDropsTheKeyAndAsksNoMore() {
+        pairedWith("abc")
+        status = 503
+        problemOf { control.removePhone(own) }
+        assertEquals(mapOf("key" to "abc"), saved)
+        assertFalse(control.pairingDeclined)
+        status = 200
+        answer = """{"phones": []}"""
+        runBlocking { control.removePhone(own) }
+        assertNull(saved["key"])
+        assertTrue(control.pairingDeclined)
+    }
+
+    // ── last choices ──
+
+    @Test fun lastChoices() {
+        fun last() = newControl().run { Triple(lastFan, lastHumidity, lastOscillation) }
+        assertEquals(Triple(4, 50, Oscillation.Preset(90)), last())
+        val breeze = parseControlState(JSONObject("""{"oscillation": "breeze"}"""))
+        control.remember(breeze, Setting.Fan(Level.Fixed(6)))
+        control.remember(breeze, Setting.Fan(Level.Auto))
+        control.remember(breeze, Setting.Humidity(Level.Fixed(65)))
+        control.remember(breeze, Setting.Humidity(Level.Auto))
+        control.remember(breeze, Setting.Night(true))
+        assertEquals(Triple(6, 65, Oscillation.Preset(90)), last())
+        control.remember(breeze, Setting.Oscillate(Oscillation.Off))   // set with the remote or MyDyson
+        assertEquals(Oscillation.Breeze, last().third)
+        control.remember(breeze, Setting.Oscillate(Oscillation.Range(5, 355)))
+        assertEquals(Oscillation.Range(5, 355), last().third)
+        control.remember(null, Setting.Oscillate(Oscillation.Off))
+        assertEquals(Oscillation.Range(5, 355), last().third)
     }
 }
