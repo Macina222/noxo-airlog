@@ -69,7 +69,7 @@ state. The user changed it 9 times in the first month, so it sits inside the fan
 A phone that is not paired sees the cards read-only, with this card at the top of the tab:
 
 > **Control the purifier from this phone**
-> Pair it once to change the settings here. You can also do it later in Settings.
+> Pair it once to change the settings here. You can also do it later in Settings → Advanced.
 > [Pair now] [Pair later] [Don't pair]
 
 - **Pair now** opens the pairing sheet.
@@ -97,7 +97,7 @@ Closing the sheet stops asking. Opening it again within the time replaces this p
 
 ## Paired phones
 
-A card in Settings, right under "Collector": "Paired phones · Phones that can control the purifier." Each row has the phone's
+A card in Settings → Advanced, right under "Collector": "Paired phones · Phones that can control the purifier." Each row has the phone's
 name, the pairing date and "Remove"; this phone is marked "this phone". A phone that is not paired sees only the button
 "Pair this phone", because the list needs a key. The card is hidden in demo mode, with a collector from before 1.3 and with a
 model that control does not support.
@@ -159,6 +159,7 @@ Sent over MQTT from the collector; every command was confirmed in under 0.6 s, a
 - The buttons 45°, 90°, 180°, 350° and Breeze were listed from memory, not checked against the user's MyDyson.
 - "Pair later" lasts until the app is started again, and removing this phone counts as "Don't pair".
 - The same phone paired again after a reinstall is a second entry with the same name; the date tells them apart.
+- Read-only cards leave out the sleep timer, because `/api/now` does not have it.
 - First manual values (speed 4, 50%), the 0.6 s wait, the timer's steps, and turning controls off while the purifier is off.
 
 ## Tests
