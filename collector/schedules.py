@@ -260,6 +260,8 @@ class Schedules:
             except ControlError as e:
                 error = str(e)
                 failed.add((run["id"], run["start"], run["over"], group))
+            else:
+                print("schedule: set", body, flush=True)
             with self._lock:
                 if error:
                     run["note"] = error

@@ -29,6 +29,7 @@ data class Schedule(
     val end: String = ALARM,         // or SUNRISE, or a time
     val fallback: String = "08:00",  // the end when there is no alarm
     val settings: ControlState = ControlState(night = true),
+    val home: Pair<Double, Double>? = null,   // latitude and longitude it was saved with, when it needs the sun; null = use the current one
     val active: Boolean = false,
     val next: Pair<Long, Long>? = null,   // start and end of the running period or the next one, epoch seconds
     val note: String? = null,             // what it is waiting for, or what went wrong
@@ -50,13 +51,13 @@ private fun ControlState.commands(): List<Setting> =
 val Schedule.complete: Boolean
     get() = days.isNotEmpty() && settings.commands().isNotEmpty() && start != if (end == ALARM) fallback else end
 
-/** [lat], [lon]: the home, sent only when the schedule needs the sun. */
+/** [lat], [lon]: the home for a schedule that has none yet, sent only when it needs the sun. */
 internal fun Schedule.toJson(lat: Double, lon: Double): JSONObject {
     val set = JSONObject()
     for (command in settings.commands()) command.toJson().let { json -> json.keys().forEach { set.put(it, json.get(it)) } }
     return JSONObject().putOpt("id", id).put("on", on).put("days", JSONArray(days.map { it.value - 1 }.sorted()))
         .put("start", start).put("end", end).putOpt("fallback", fallback.takeIf { end == ALARM })
-        .apply { if (start == SUNSET || end == SUNRISE) put("lat", lat).put("lon", lon) }
+        .apply { if (start == SUNSET || end == SUNRISE) put("lat", home?.first ?: lat).put("lon", home?.second ?: lon) }
         .put("settings", set)
 }
 
@@ -71,6 +72,7 @@ internal fun parseSchedule(json: JSONObject): Schedule {
         end = json.getString("end"),
         fallback = text("fallback") ?: Schedule().fallback,
         settings = parseControlState(json.getJSONObject("settings")),
+        home = if (json.has("lat")) json.getDouble("lat") to json.getDouble("lon") else null,
         active = json.optBoolean("active"),
         next = json.optJSONArray("next")?.let { it.getLong(0) to it.getLong(1) },
         note = text("note"),

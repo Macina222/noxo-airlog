@@ -195,7 +195,7 @@ private fun ScheduleSheet(s: Schedule, model: ControlModel, onChange: (Schedule)
             problem?.let { Problem(it) }
             Row(Modifier.fillMaxWidth().padding(top = 16.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                 if (s.id != null) OutlinedButton(onClick = { send { model.deleteSchedule(s.id) } }, enabled = !sending) { Text("Delete") }
-                Button(onClick = { send { model.saveSchedule(s) } }, enabled = s.complete && !sending, modifier = Modifier.weight(1f)) {
+                Button(onClick = { send { model.saveSchedule(s.copy(home = null)) } }, enabled = s.complete && !sending, modifier = Modifier.weight(1f)) {
                     if (sending) LoadingIndicator(Modifier.size(20.dp)) else Text("Save")
                 }
             }

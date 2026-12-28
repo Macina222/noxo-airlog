@@ -48,8 +48,16 @@ class SchedulesTest : CollectorTest() {
         assertEquals(listOf("ab", "sunset", "alarm", "08:00", 52.2, 21.0),
             listOf("id", "start", "end", "fallback", "lat", "lon").map { json.get(it) })
         assertEquals(setOf("power", "night", "fan", "humidity", "oscillation"), json.getJSONObject("settings").keys().asSequence().toSet())
-        assertEquals(all, parseSchedule(JSONObject(json.toString())))
+        assertEquals(all.copy(home = 52.2 to 21.0), parseSchedule(JSONObject(json.toString())))
         assertEquals(setOf("lat", "lon"), night.copy(end = SUNRISE).toJson(1.0, 2.0).keys().asSequence().toSet() - night.toJson(1.0, 2.0).keys().asSequence().toSet())
+    }
+
+    /** Switching it on and off on a phone with another home, or none, must not move the sunset. */
+    @Test fun savedHomeStays() {
+        val saved = parseSchedule(night.copy(start = SUNSET).toJson(50.1, 19.9))
+        val json = saved.copy(on = false).toJson(52.2, 21.0)
+        assertEquals(listOf(50.1, 19.9), listOf(json.get("lat"), json.get("lon")))
+        assertEquals(52.2, saved.copy(home = null).toJson(52.2, 21.0).get("lat"))
     }
 
     @Test fun powerOffAndHumidifierOffGoAlone() {
