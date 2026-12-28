@@ -129,7 +129,7 @@ fun WelcomeScreen(
                 Icon(Icons.Rounded.Air, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer,
                     modifier = Modifier.size(64.dp))
             }
-            Text("Noxo AirLog", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
+            NoxoLogo(MaterialTheme.typography.headlineLarge)
             Text(
                 "Your purifier's air, history, controls and maintenance — on your phone.",
                 style = MaterialTheme.typography.titleMedium,

@@ -371,7 +371,7 @@ private fun AboutSection(onOpenWhatsInside: () -> Unit, onOpenDataGuide: () -> U
                     modifier = Modifier.size(36.dp))
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("Noxo AirLog", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                NoxoLogo(MaterialTheme.typography.headlineSmall)
                 Text("Made with ♥ from Poland", style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text("Version $version", style = MaterialTheme.typography.labelSmall,
@@ -389,7 +389,7 @@ private fun AboutSection(onOpenWhatsInside: () -> Unit, onOpenDataGuide: () -> U
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center)
             Text(
-                "Live air quality, history and reports for Dyson purifiers (now: Purifier Humidify+Cool " +
+                "Live air quality, history, reports, controls and schedules for Dyson purifiers (now: Purifier Humidify+Cool " +
                     "Formaldehyde PH04). Hobby project, not affiliated with Dyson.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
