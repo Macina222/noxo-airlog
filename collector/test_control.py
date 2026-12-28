@@ -11,6 +11,7 @@ import unittest
 from unittest import mock
 
 import control
+import schedules
 from control import Control, ControlError, command_data
 
 START = {"fpwr": "ON", "auto": "ON", "fnsp": "AUTO", "nmod": "OFF", "hume": "HUMD", "haut": "ON", "humt": "0060",
@@ -312,6 +313,16 @@ class ServerTest(ControlCase):
         self.assertEqual(status, 500)
         self.assertNotIn("secret", answer["error"])
         self.assertIn("RuntimeError", self.log.getvalue())
+
+    def test_schedules(self):
+        night = {"on": True, "days": [0], "start": "23:30", "end": "07:00", "settings": {"night": True}}
+        with mock.patch.object(schedules, "FILE", os.path.join(os.path.dirname(self.keys), "schedules.json")):
+            self.control.schedules = schedules.Schedules(self.control)
+            self.assertEqual(self.call("POST", "/api/schedules", json.dumps({"save": night}))[0], 401)
+            auth = {"Authorization": f"Bearer {self.paired_key()}"}
+            status, answer = self.call("POST", "/api/schedules", json.dumps({"save": night}), **auth)
+            self.assertEqual((status, len(answer["schedules"]), answer["alarm"]), (200, 1, None))
+            self.assertEqual(self.call("GET", "/api/control", **auth)[1]["schedules"], answer["schedules"])
 
     def test_taken_port_only_turns_control_off(self):
         self.assertIsNone(self.control.serve(self.server.server_port))

@@ -626,7 +626,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         path = urlparse(self.path).path
-        if path not in ("/api/events", "/api/control", "/api/pair", "/api/phones"):
+        if path not in ("/api/events", "/api/control", "/api/schedules", "/api/pair", "/api/phones"):
             self._send(404, b'{"error":"Not found"}', "application/json")
             return
         try:

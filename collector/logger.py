@@ -2,6 +2,7 @@ import csv, json, os, signal, sys, time, traceback
 from datetime import datetime, timezone
 import paho.mqtt.client as mqtt
 from control import Control
+from schedules import Schedules
 
 HOME = os.path.expanduser("~")
 CFG = os.path.join(HOME, ".dyson_local.json")
@@ -173,6 +174,8 @@ if __name__ == "__main__":
     cl.reconnect_delay_set(min_delay=10, max_delay=120)
     # QoS 0: paho would repeat a QoS 1 command after a reconnect, long after the app said that it failed.
     control = Control(root, lambda payload: cl.publish(f"{root}/{serial}/command", json.dumps(payload)), cl.is_connected)
+    control.schedules = Schedules(control)
+    control.schedules.start()
     control.serve()
 
     stop = False

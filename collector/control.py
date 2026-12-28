@@ -1,6 +1,6 @@
 """Purifier control and pairing. Runs inside logger.py, which owns the only connection to the purifier.
 
-Serves /api/control, /api/pair and /api/phones on 127.0.0.1 only; api.py passes them on for clients on Tailscale. The key
+Serves /api/control, /api/schedules (schedules.py), /api/pair and /api/phones on 127.0.0.1 only; api.py passes them on for clients on Tailscale. The key
 is checked here, not in api.py, because every program on the collector can reach this port.
 Design: docs/superpowers/specs/2026-12-27-purifier-control-design.md and 2026-12-28-state-controls-design.md
 """
@@ -194,6 +194,7 @@ class Control:
         self._wrong: deque = deque()         # times of the last wrong codes
         self._pairing: dict | None = None
         self._one_command = threading.Lock()
+        self.schedules = None                # schedules.py, set by logger.py
 
     # ── from the purifier ──
 
@@ -231,12 +232,28 @@ class Control:
     def paired(self, key: str) -> bool:
         return _find(key, _load_keys()) is not None
 
+    def phone_id(self, key: str) -> str:
+        phone = _find(key, _load_keys())
+        if phone is None:
+            raise ControlError(401, "this phone is not paired")
+        return phone["sha"][:12]
+
+    def phone_names(self) -> dict:
+        return {p["sha"][:12]: p["name"] for p in _load_keys()}
+
+    def state(self) -> dict | None:
+        """None = the purifier is not connected, or its state is not known yet."""
+        with self._cond:
+            return app_state(self._state) if self._connected() and "fpwr" in self._state else None
+
     def info(self, key: str) -> dict:
         paired = self.paired(key)
         out = {"supported": self.supported, "connected": self._connected(), "paired": paired}
         if paired:
             with self._cond:
                 out["state"] = app_state(self._state)
+            if self.schedules:
+                out.update(self.schedules.info(self.phone_id(key)))
         return out
 
     def command(self, key: str, body) -> dict:
@@ -249,19 +266,23 @@ class Control:
             if len(self._sent) >= COMMANDS_PER_MIN:
                 raise ControlError(429, "too many commands, wait a minute")
             self._sent.append(time.monotonic())
+        return {"state": self.apply(data)}
+
+    def apply(self, data: dict) -> dict:
+        """Sends the fields and returns the state once the purifier confirmed them. Also for schedules.py."""
         if not self._one_command.acquire(timeout=CONFIRM_S):
             raise ControlError(429, "another command is still running")
         try:
             self._check_connected()
             with self._cond:
                 if _matches(self._state, data) and data.get("sltm", "OFF") == "OFF":
-                    return {"state": app_state(self._state)}
+                    return app_state(self._state)
                 seq = self._seq
             self._send(data)
             with self._cond:
                 if not self._cond.wait_for(lambda: self._seq > seq and _matches(self._state, data), CONFIRM_S):
                     raise ControlError(504, "the purifier did not confirm the change")
-                return {"state": app_state(self._state)}
+                return app_state(self._state)
         finally:
             self._one_command.release()
 
@@ -435,6 +456,8 @@ class Handler(BaseHTTPRequestHandler):
         def handle():
             if self.path == "/api/control":
                 return 200, self.server.control.command(self._key(), self._body())
+            if self.path == "/api/schedules" and self.server.control.schedules:
+                return 200, self.server.control.schedules.change(self._key(), self._body())
             if self.path == "/api/pair":
                 return self.server.control.pair(self._body())
             if self.path == "/api/phones":
