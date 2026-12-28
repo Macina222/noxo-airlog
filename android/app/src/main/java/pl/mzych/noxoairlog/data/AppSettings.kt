@@ -86,6 +86,15 @@ object AppSettings {
     /** false = the whole Quick Tiles section is hidden on Now. */
     var quickTilesVisible by mutableStateOf(true)
         private set
+    /** Turn Tailscale on when AirLog opens (Tailscale.kt). */
+    var tailscaleOnOpen by mutableStateOf(false)
+        private set
+    /** ...and off again when it closes, if AirLog turned it on. */
+    var tailscaleOffOnClose by mutableStateOf(false)
+        private set
+    /** AirLog turned Tailscale on and has not turned it off yet. Saved: the app may be ended in between. */
+    var tailscaleStarted = false
+        private set
     /** Demo mode: sample data instead of a collector (data/Demo.kt). */
     var demoMode by mutableStateOf(false)
         private set
@@ -121,6 +130,9 @@ object AppSettings {
         whatsChangedSeen = prefs.getString("whats_changed_seen", null)
         quickTiles = parseQuickTiles(prefs.getString("quick_tiles", null))
         quickTilesVisible = prefs.getBoolean("quick_tiles_visible", true)
+        tailscaleOnOpen = prefs.getBoolean("tailscale_on_open", false)
+        tailscaleOffOnClose = prefs.getBoolean("tailscale_off_on_close", false)
+        tailscaleStarted = prefs.getBoolean("tailscale_started", false)
         demoMode = prefs.getBoolean("demo_mode", false)
     }
 
@@ -128,6 +140,21 @@ object AppSettings {
     fun updateDemoMode(on: Boolean) {
         demoMode = on
         prefs.edit().putBoolean("demo_mode", on).apply()
+    }
+
+    fun updateTailscaleOnOpen(on: Boolean) {
+        tailscaleOnOpen = on
+        prefs.edit().putBoolean("tailscale_on_open", on).apply()
+    }
+
+    fun updateTailscaleOffOnClose(on: Boolean) {
+        tailscaleOffOnClose = on
+        prefs.edit().putBoolean("tailscale_off_on_close", on).apply()
+    }
+
+    fun updateTailscaleStarted(started: Boolean) {
+        tailscaleStarted = started
+        prefs.edit().putBoolean("tailscale_started", started).apply()
     }
 
     fun updateThemeMode(mode: ThemeMode) {

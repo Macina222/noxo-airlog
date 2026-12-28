@@ -207,6 +207,9 @@ In the Tailscale app on your phone, tap the collector and copy its address (`100
 `.ts.net`). In Noxo AirLog paste it in the last step of the guide (or **Settings → Advanced → Collector**) and
 tap **Test connection**. `http://` and port `8000` are added for you.
 
+Don't want Tailscale on all the time? **Settings → Advanced → Tailscale** can turn it on when AirLog opens, and off again a
+minute after you leave. While it is off, widgets don't update and schedules don't get a changed alarm.
+
 Not connecting? Check that Tailscale is on, on both devices, and that the collector is running
 (`systemctl --user status dyson-collector` on Linux, the `logs` folder in `~/DysonData`, or `~/logger.log` on a phone).
 

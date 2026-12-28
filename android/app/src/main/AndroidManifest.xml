@@ -9,6 +9,11 @@
     <!-- Settings → Home location: read the phone's position once, only when the user taps the button. -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
 
+    <!-- Settings → Tailscale: without this Android does not deliver the "connect" and "disconnect" broadcasts to it. -->
+    <queries>
+        <package android:name="com.tailscale.ipn" />
+    </queries>
+
     <!-- enableOnBackInvokedCallback: predictive back — the system previews where "back" goes while the gesture is held. -->
     <application
         android:name=".AirLogApp"

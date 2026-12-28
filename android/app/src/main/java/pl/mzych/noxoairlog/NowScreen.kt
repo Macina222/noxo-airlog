@@ -229,6 +229,7 @@ fun rememberNowModel(): NowModel {
     val context = LocalContext.current.applicationContext
     val model = remember { NowModel(context) }
     LaunchedEffect(model.retryCount, AppSettings.thresholds) { model.refreshForever() }
+    WhenVpnConnects(model::retry)
     return model
 }
 

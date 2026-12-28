@@ -22,6 +22,9 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Sensors
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.material.icons.rounded.Build
+import androidx.compose.material.icons.rounded.VpnLock
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.HealthAndSafety
 import androidx.compose.material.icons.rounded.RemoveCircleOutline
@@ -515,6 +518,7 @@ private fun AdvancedSection(
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Box(Modifier.bringIntoViewRequester(collectorCard)) { CollectorSection(nowModel, onOpenGuide) }
+                TailscaleSection()
                 PairedPhonesCard(controlModel)
                 DiagnoseSection()
             }
@@ -569,6 +573,36 @@ private fun CheckRow(r: CheckResult) {
                 Text("→ $it", style = MaterialTheme.typography.bodySmall, color = color, modifier = Modifier.padding(top = 2.dp))
             }
         }
+    }
+}
+
+// --- Tailscale ---------------------------------------------------------------------------------
+
+@Composable
+private fun TailscaleSection() {
+    SettingsCard(Icons.Rounded.VpnLock, "Tailscale") {
+        SwitchRow("Turn on when AirLog opens",
+            "Connect once in the Tailscale app first. If another VPN is on, it stays on.",
+            AppSettings.tailscaleOnOpen, AppSettings::updateTailscaleOnOpen)
+        AnimatedVisibility(AppSettings.tailscaleOnOpen) {
+            SwitchRow("Turn off when AirLog closes",
+                "A minute after you leave, and only if AirLog turned it on. While Tailscale is off, widgets don't update " +
+                    "and schedules don't get a changed alarm.",
+                AppSettings.tailscaleOffOnClose, AppSettings::updateTailscaleOffOnClose)
+        }
+    }
+}
+
+/** The whole row switches, so a screen reader reads the text with it. */
+@Composable
+private fun SwitchRow(title: String, text: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth().toggleable(checked, role = Role.Switch, onValueChange = onChange)) {
+        Column(Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Switch(checked = checked, onCheckedChange = null)
     }
 }
 

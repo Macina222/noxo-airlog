@@ -87,7 +87,13 @@ class MainActivity : ComponentActivity() {
     /** Opening the app, also from a widget, refreshes the widgets too, even if it is closed again at once. */
     override fun onStart() {
         super.onStart()
+        tailscaleOnOpen(applicationContext)
         refreshWidgetsNow(applicationContext)
+    }
+
+    override fun onStop() {
+        super.onStop()
+        if (!isChangingConfigurations) tailscaleOnClose(applicationContext)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
