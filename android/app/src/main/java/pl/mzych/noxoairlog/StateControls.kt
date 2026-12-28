@@ -243,7 +243,7 @@ private fun HumidifierCard(now: NowData?, texts: CardTexts?, s: ControlState?, m
     }
 }
 
-private val PRESETS = listOf(Oscillation.Preset(45), Oscillation.Preset(90), HALF, FULL)
+internal val PRESETS = listOf(Oscillation.Preset(45), Oscillation.Preset(90), HALF, FULL)
 
 @Composable
 private fun OscillationCard(texts: CardTexts?, s: ControlState?, model: ControlModel, expanded: Boolean, onToggle: () -> Unit) {
@@ -359,11 +359,11 @@ private fun StepButton(icon: ImageVector, description: String, enabled: Boolean,
     FilledTonalIconButton(onClick = onClick, enabled = enabled) { Icon(icon, contentDescription = description) }
 
 @Composable
-private fun Choice(options: List<String>, selected: String?, enabled: Boolean, onSelect: (String) -> Unit) =
+internal fun Choice(options: List<String>, selected: String?, enabled: Boolean, onSelect: (String) -> Unit) =
     SegmentedChoice(options, selected, { it.orEmpty() }, { if (it != null && it != selected) onSelect(it) }, Modifier.padding(top = 10.dp), enabled)
 
 @Composable
-private fun Ends(start: String, end: String) = Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+internal fun Ends(start: String, end: String) = Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
     for (t in listOf(start, end)) Text(t, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
@@ -371,5 +371,5 @@ private fun Ends(start: String, end: String) = Row(Modifier.fillMaxWidth(), hori
 private fun Detail(text: String) = Text(text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 10.dp))
 
 @Composable
-private fun About(text: String) = Text(text, style = MaterialTheme.typography.bodyMedium,
+internal fun About(text: String) = Text(text, style = MaterialTheme.typography.bodyMedium,
     color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 10.dp))

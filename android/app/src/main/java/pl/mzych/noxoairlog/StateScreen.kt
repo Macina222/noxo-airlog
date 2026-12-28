@@ -134,6 +134,11 @@ fun StateScreen(
             PowerPill(data, controls)
             ControlCards(data, controls, open, ::toggle)
 
+            controls.schedules?.let {
+                SectionTitle("Schedules")
+                Schedules(it, controls)
+            }
+
             SectionTitle("Maintenance")
             // Same predictions as the dashboard (data/Predictions.kt), computed from the local history.
             val m = model.maintenance

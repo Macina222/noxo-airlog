@@ -41,6 +41,12 @@
                 <data android:scheme="noxoairlog" android:host="state" />
             </intent-filter>
         </activity>
+        <!-- A schedule can end with the phone's alarm: tells the collector when the next one changes. -->
+        <receiver android:name=".AlarmReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.app.action.NEXT_ALARM_CLOCK_CHANGED" />
+            </intent-filter>
+        </receiver>
         <!-- Home screen widgets -->
         <activity
             android:name=".widget.SensorPickerActivity"
