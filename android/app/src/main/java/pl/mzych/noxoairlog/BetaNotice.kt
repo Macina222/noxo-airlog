@@ -46,7 +46,7 @@ fun BetaNoticeDialog(onClose: (dontShowAgain: Boolean) -> Unit) {
     AlertDialog(
         onDismissRequest = { onClose(dontShow) },
         icon = { Icon(Icons.Rounded.Science, contentDescription = null) },
-        title = { Text("Early version — Notice from Author") },
+        title = { Text("Notice from Author") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(BETA_TEXT, style = MaterialTheme.typography.bodyMedium)

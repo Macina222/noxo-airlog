@@ -2,19 +2,35 @@ package pl.mzych.noxoairlog.data
 
 /**
  * Quick Tiles: up to [MAX_QUICK_TILES] small tiles under the Air quality card on Now, chosen by the
- * user. Order of the entries = order in the editor's "Available" list. Icons live in QuickTilesUi.kt.
+ * user. Order of the entries = order in the editor, under the title of their [TileGroup]. Icons live in QuickTilesUi.kt.
  */
-enum class QuickTile(val id: String, val label: String) {
-    WATER("water", "Water tank"),
-    FILTER("filter", "Filter"),
-    DEEP_CLEAN("deep_clean", "Deep clean"),
-    OUTSIDE("outside", "Outside"),
-    AIRING("airing", "Airing window"),
-    TODAY("today", "Good today"),
-    ABOVE("above", "Above limits today"),
-    FAN("fan", "Fan"),
-    HUMIDIFIER("humidifier", "Humidifier"),
-    BATTERY("battery", "Collector battery"),
+enum class QuickTile(val id: String, val label: String, val group: TileGroup) {
+    WATER("water", "Water tank", TileGroup.MAINTENANCE),
+    FILTER("filter", "Filter", TileGroup.MAINTENANCE),
+    DEEP_CLEAN("deep_clean", "Deep clean", TileGroup.MAINTENANCE),
+    OUTSIDE("outside", "Outside", TileGroup.AIR),
+    AIRING("airing", "Airing window", TileGroup.AIR),
+    TODAY("today", "Good today", TileGroup.AIR),
+    ABOVE("above", "Above limits today", TileGroup.AIR),
+    FAN("fan", "Fan", TileGroup.STATUS),
+    HUMIDIFIER("humidifier", "Humidifier", TileGroup.STATUS),
+    BATTERY("battery", "Collector battery", TileGroup.STATUS),
+    POWER("power", "Power on/off", TileGroup.CONTROLS),
+    FAN_AUTO("fan_auto", "Fan auto/manual", TileGroup.CONTROLS),
+    NIGHT_MODE("night_mode", "Night mode on/off", TileGroup.CONTROLS),
+    HUMIDIFIER_SWITCH("humidifier_switch", "Humidifier on/off", TileGroup.CONTROLS),
+    OSCILLATION("oscillation", "Oscillation on/off", TileGroup.CONTROLS);
+
+    /** Switches the purifier; only on a paired phone. */
+    val control: Boolean get() = group == TileGroup.CONTROLS
+}
+
+/** Titles in the editor, in this order. */
+enum class TileGroup(val title: String) {
+    CONTROLS("Purifier controls"),
+    MAINTENANCE("Maintenance"),
+    AIR("Air quality"),
+    STATUS("Status"),
 }
 
 const val MAX_QUICK_TILES = 3
@@ -55,6 +71,8 @@ data class TileInputs(
     val outdoor: OutdoorNow?,
     val outlook: Outlook?,
     val today: DayStats?,
+    /** What the purifier confirmed; null = no control right now. */
+    val control: ControlState? = null,
 )
 
 /** One tile's text. [colorHex] is only set for Outside (air quality class of outdoor PM2.5). */
@@ -71,6 +89,7 @@ private const val NO_DATA = "—"
 fun tileContent(tile: QuickTile, inp: TileInputs): TileContent {
     val now = inp.now
     val dev = now?.device
+    val set = inp.control?.let(::cardTexts)
     fun tc(value: String?, caption: String, target: TileTarget, alert: Boolean = false, color: String? = null) =
         TileContent(value ?: NO_DATA, caption, value != null && alert, if (value != null) color else null, target)
 
@@ -148,5 +167,32 @@ fun tileContent(tile: QuickTile, inp: TileInputs): TileContent {
             tc(pct?.let { "$it %" + if (now.collectorPlugged == true) " ⚡" else "" }, "Collector battery", TileTarget.SETTINGS,
                 alert = pct != null && pct < 20)
         }
+        QuickTile.POWER -> tc(when (set?.power) { true -> "On"; false -> "Off"; null -> null }, "Power", TileTarget.STATE)
+        QuickTile.FAN_AUTO -> tc(set?.fan, "Fan speed", TileTarget.STATE)
+        QuickTile.NIGHT_MODE -> tc(set?.night, "Night mode", TileTarget.STATE)
+        QuickTile.HUMIDIFIER_SWITCH -> tc(set?.humidifier, "Humidifier", TileTarget.STATE)
+        QuickTile.OSCILLATION -> tc(set?.oscillation, "Oscillation", TileTarget.STATE)
     }
+}
+
+// --- Tiles that switch the purifier ----------------------------------------------------------------
+
+/** Is what the [tile] switches on? A command on its way ([pending]) counts before the confirmed [state]. */
+fun isOn(tile: QuickTile, state: ControlState?, pending: Setting?): Boolean = when (tile) {
+    QuickTile.POWER -> (pending as? Setting.Power)?.on ?: state?.power
+    QuickTile.FAN_AUTO -> ((pending as? Setting.Fan)?.speed ?: state?.fan) == Level.Auto
+    QuickTile.NIGHT_MODE -> (pending as? Setting.Night)?.on ?: state?.night
+    QuickTile.HUMIDIFIER_SWITCH -> pending is Setting.Humidity || (pending as? Setting.Humidifier)?.on ?: state?.humidifier ?: false
+    QuickTile.OSCILLATION -> ((pending as? Setting.Oscillate)?.oscillation ?: state?.oscillation).let { it != null && it != Oscillation.Off }
+    else -> null
+} ?: false
+
+/** The command that turns it [on] or off, like the switches on State; null for a tile that only shows something. */
+fun switchSetting(tile: QuickTile, on: Boolean, night: Boolean, lastFan: Int, lastOscillation: Oscillation): Setting? = when (tile) {
+    QuickTile.POWER -> Setting.Power(on)
+    QuickTile.FAN_AUTO -> Setting.Fan(if (on) Level.Auto else Level.Fixed(if (night) lastFan.coerceAtMost(NIGHT_MAX) else lastFan))
+    QuickTile.NIGHT_MODE -> Setting.Night(on)
+    QuickTile.HUMIDIFIER_SWITCH -> Setting.Humidifier(on)
+    QuickTile.OSCILLATION -> Setting.Oscillate(if (on) lastOscillation else Oscillation.Off)
+    else -> null
 }

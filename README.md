@@ -30,7 +30,7 @@ You can make it later with `setup.py --report`. Details: [docs/collector-setup.m
   <img src="img/android/widgets.png" width="97%" alt="Home screen widgets: Right now, Daily report, Purifier state, Good today">
 </p>
 
-- **Now** — overall air quality with a 6 h severity chart, user-chosen **Quick tiles** (water tank, filter, outside air, airing window, …), temperature and humidity comfort, five sensors with 6 h sparklines.
+- **Now** — overall air quality with a 6 h severity chart, user-chosen **Quick tiles** (water tank, filter, outside air, airing window, …; on a paired phone also switches for the purifier), temperature and humidity comfort, five sensors with 6 h sparklines.
 - **Outside** — indoor vs outdoor air (the nearest GIOŚ station in Poland, elsewhere the CAMS model from Open-Meteo), 12 h forecast in the colours of the air quality index you choose (Polish, European or US), the best time to air the flat, storm / wind / smog warnings.
 - **State** — a quick look at what needs attention, **controls** for the purifier (power, fan, airflow, night mode, humidifier, oscillation, sleep timer) and maintenance predictions for the filter, water tank and deep clean. After the tank goes back in, the app asks **"Water tank filled?"** (also as a push notification), so the water-tank prediction knows about every refill.
 - **Schedules** — change the purifier's settings for a while and then go back to the earlier ones: by the clock, from sunset to sunrise, or until the phone's alarm. The collector runs them, so the phone can be off. Controls and schedules need the phone paired once ([how](docs/collector-setup.md#control-from-the-app)).

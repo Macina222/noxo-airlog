@@ -1,6 +1,7 @@
 package pl.mzych.noxoairlog
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -16,18 +17,32 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import pl.mzych.noxoairlog.data.AppSettings
 import pl.mzych.noxoairlog.data.ControlException
 import pl.mzych.noxoairlog.data.ControlInfo
 import pl.mzych.noxoairlog.data.ControlProblem
 import pl.mzych.noxoairlog.data.ControlState
 import pl.mzych.noxoairlog.data.PairedPhone
 import pl.mzych.noxoairlog.data.PurifierControl
+import pl.mzych.noxoairlog.data.QuickTile
 import pl.mzych.noxoairlog.data.Schedule
 import pl.mzych.noxoairlog.data.Setting
 import pl.mzych.noxoairlog.data.controlMessage
+import pl.mzych.noxoairlog.data.isOn
+import pl.mzych.noxoairlog.data.switchSetting
 
 /** One command at a time per key: a new one replaces the last. */
 enum class ControlKey { POWER, FAN, AIRFLOW, NIGHT, HUMIDIFIER, OSCILLATION, TIMER }
+
+/** What a tile that controls switches; null for the others. */
+val QuickTile.key: ControlKey? get() = when (this) {
+    QuickTile.POWER -> ControlKey.POWER
+    QuickTile.FAN_AUTO -> ControlKey.FAN
+    QuickTile.NIGHT_MODE -> ControlKey.NIGHT
+    QuickTile.HUMIDIFIER_SWITCH -> ControlKey.HUMIDIFIER
+    QuickTile.OSCILLATION -> ControlKey.OSCILLATION
+    else -> null
+}
 
 /** Purifier control as the State tab and Settings see it. Lives in [DysonApp], like [NowModel]. */
 class ControlModel(val control: PurifierControl, private val scope: CoroutineScope, val stepDelayMs: Long = 600) {
@@ -109,6 +124,16 @@ class ControlModel(val control: PurifierControl, private val scope: CoroutineSco
         }
     }
 
+    /** Tiles that control are only offered and shown on a paired phone. */
+    val hasControls: Boolean get() = control.hasKey && info?.paired != false && !AppSettings.demoMode
+
+    /** A tap on a tile that controls. */
+    fun switch(tile: QuickTile) {
+        val key = tile.key ?: return
+        val on = !isOn(tile, state, pending[key])
+        switchSetting(tile, on, state?.night == true, control.lastFan, control.lastOscillation)?.let { send(key, it) }
+    }
+
     /** Returns the problem to show, or null. */
     private suspend fun sendNow(setting: Setting): String? = try {
         val before = state
@@ -182,3 +207,15 @@ fun rememberControlModel(): ControlModel {
     val scope = rememberCoroutineScope()
     return remember { ControlModel(PurifierControl(context), scope) }
 }
+
+private const val CONTROL_REFRESH_MS = 30_000L   // as in NowModel
+
+/** The pager also keeps the tabs next to the open one composed, so a tab asks only while it is [visible]. */
+@Composable
+fun RefreshControls(controls: ControlModel, visible: Boolean, retryCount: Int) =
+    LaunchedEffect(visible, retryCount, AppSettings.collectorUrl, AppSettings.demoMode) {
+        while (visible) {
+            controls.refresh()
+            delay(CONTROL_REFRESH_MS)
+        }
+    }

@@ -1,5 +1,7 @@
 package pl.mzych.noxoairlog.data
 
+import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
 import kotlin.math.roundToInt
 
 /* Rules and texts of the controls on the State tab. Design: docs/superpowers/specs/2026-12-28-state-controls-design.md */
@@ -86,6 +88,16 @@ fun timerText(minutes: Int?): String = when {
     minutes % 60 == 0 -> "${minutes / 60} h"
     else -> "${minutes / 60} h ${minutes % 60} min"
 }
+
+private val HM = DateTimeFormatter.ofPattern("HH:mm")
+
+/** When a timer with [minutes] left turns the purifier off, "(23:10)"; null when it is off. */
+fun offAt(minutes: Int?, now: ZonedDateTime): String? =
+    minutes?.takeIf { it > 0 }?.let { "(${HM.format(now.plusMinutes(it.toLong()))})" }
+
+/** The target the purifier picked in Auto: only /api/now has it, and right after a change to Auto still the manual one. */
+fun autoTarget(humidifier: String?, now: NowData?): String? =
+    now?.targetHumidityPct?.takeIf { humidifier == "Auto" && now.device.autoHumidity }?.let { "Target: %.0f%%".format(it) }
 
 fun cardTexts(s: ControlState) = CardTexts(
     power = s.power,

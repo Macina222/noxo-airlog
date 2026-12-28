@@ -17,6 +17,13 @@ import pl.mzych.noxoairlog.data.TileTarget
 import pl.mzych.noxoairlog.data.tileContent
 import java.time.LocalDateTime
 import pl.mzych.noxoairlog.data.QuickTile
+import pl.mzych.noxoairlog.data.ControlState
+import pl.mzych.noxoairlog.data.Level
+import pl.mzych.noxoairlog.data.Oscillation
+import pl.mzych.noxoairlog.data.Setting
+import pl.mzych.noxoairlog.data.autoTarget
+import pl.mzych.noxoairlog.data.isOn
+import pl.mzych.noxoairlog.data.switchSetting
 import pl.mzych.noxoairlog.data.move
 import pl.mzych.noxoairlog.data.parseQuickTiles
 import pl.mzych.noxoairlog.data.serialize
@@ -159,5 +166,49 @@ class QuickTilesTest {
         val c = tileContent(QuickTile.WATER, inputsWith(waterCode = "TNKP"))
         assertEquals("Removed", c.value)
         assertFalse(c.alert)
+    }
+
+    // --- Tiles that switch the purifier ----------------------------------------------------------
+
+    private val state = ControlState(power = true, fan = Level.Fixed(3), night = false, humidifier = true,
+        humidity = Level.Fixed(50), oscillation = Oscillation.Off)
+
+    private fun shown(tile: QuickTile, s: ControlState = state) = tileContent(tile, none.copy(control = s)).value
+
+    @Test fun controlTiles_showWhatThePurifierConfirmed() {
+        assertEquals(listOf("On", "3", "Off", "50%", "Off"), QuickTile.entries.filter { it.control }.map { shown(it) })
+        assertEquals("Auto", shown(QuickTile.FAN_AUTO, state.copy(fan = Level.Auto)))
+        assertEquals("Off", shown(QuickTile.HUMIDIFIER_SWITCH, state.copy(humidifier = false)))
+        assertEquals("Breeze", shown(QuickTile.OSCILLATION, state.copy(oscillation = Oscillation.Breeze)))
+    }
+
+    @Test fun controlTiles_onOrOff_theCommandOnItsWayCountsFirst() {
+        assertEquals(listOf(true, false, false, true, false), QuickTile.entries.filter { it.control }.map { isOn(it, state, null) })
+        assertTrue(isOn(QuickTile.NIGHT_MODE, state, Setting.Night(true)))
+        assertTrue(isOn(QuickTile.FAN_AUTO, state, Setting.Fan(Level.Auto)))
+        assertFalse(isOn(QuickTile.HUMIDIFIER_SWITCH, state, Setting.Humidifier(false)))
+        assertFalse(isOn(QuickTile.POWER, null, null))
+    }
+
+    @Test fun controlTiles_offGoesBackToTheLastChoice() {
+        fun command(tile: QuickTile, on: Boolean, night: Boolean = false) =
+            switchSetting(tile, on, night, lastFan = 7, lastOscillation = Oscillation.Preset(45))
+        assertEquals(Setting.Power(false), command(QuickTile.POWER, false))
+        assertEquals(Setting.Fan(Level.Auto), command(QuickTile.FAN_AUTO, true))
+        assertEquals(Setting.Fan(Level.Fixed(7)), command(QuickTile.FAN_AUTO, false))
+        assertEquals("night mode limits it", Setting.Fan(Level.Fixed(4)), command(QuickTile.FAN_AUTO, false, night = true))
+        assertEquals(Setting.Oscillate(Oscillation.Preset(45)), command(QuickTile.OSCILLATION, true))
+        assertEquals(Setting.Oscillate(Oscillation.Off), command(QuickTile.OSCILLATION, false))
+    }
+
+    // --- The target the purifier picked in Auto (State) --------------------------------------------
+
+    @Test fun autoTarget_onlyWhenBothSourcesSayAuto() {
+        val now = inputsWith().now!!   // Auto, 50%
+        assertEquals("Target: 50%", autoTarget("Auto", now))
+        assertEquals(null, autoTarget("45%", now))
+        assertEquals(null, autoTarget("Auto", null))
+        val manual = now.copy(device = now.device.copy(autoHumidity = false))   // a minute behind: 50% is the manual target
+        assertEquals(null, autoTarget("Auto", manual))
     }
 }

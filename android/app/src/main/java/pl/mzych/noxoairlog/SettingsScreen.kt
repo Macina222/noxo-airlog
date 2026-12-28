@@ -320,10 +320,6 @@ private fun GeneralSection(onEditQuickTiles: () -> Unit) {
         Text("Used on the Outside tab and in Reports. The Now tab keeps Dyson's tiers.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text("Quick tiles", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp))
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-            Text("Show Quick Tiles on Now", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-            Switch(checked = AppSettings.quickTilesVisible, onCheckedChange = AppSettings::updateQuickTilesVisible)
-        }
         OutlinedButton(onClick = onEditQuickTiles) {
             Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(18.dp))
             Text("Edit Quick Tiles", modifier = Modifier.padding(start = 8.dp))

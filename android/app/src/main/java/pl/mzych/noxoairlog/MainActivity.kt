@@ -64,14 +64,11 @@ import pl.mzych.noxoairlog.data.ThemeMode
 import pl.mzych.noxoairlog.ui.theme.NoxoAirLogTheme
 import pl.mzych.noxoairlog.data.quickLook
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.rounded.Science
-import androidx.compose.material3.AssistChip
+import androidx.compose.material3.OutlinedIconButton
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 
 class MainActivity : ComponentActivity() {
     /** Tab asked for by a link (noxoairlog://state from the tank-question push, or a widget); null once shown. */
@@ -79,13 +76,18 @@ class MainActivity : ComponentActivity() {
 
     private fun readLink(intent: Intent?) {
         if (intent?.data?.scheme != "noxoairlog") return
-        refreshWidgetsNow(applicationContext)   // tapping a widget refreshes it too, even if the app is closed again at once
         AppTab.entries.firstOrNull { it.name.equals(intent.data?.host, ignoreCase = true) }?.let { linkedTab = it }
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         readLink(intent)
+    }
+
+    /** Opening the app, also from a widget, refreshes the widgets too, even if it is closed again at once. */
+    override fun onStart() {
+        super.onStart()
+        refreshWidgetsNow(applicationContext)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -323,7 +325,8 @@ fun DysonApp(linkedTab: AppTab? = null, onLinkOpened: () -> Unit = {}) {
             exit = fadeOut(motion.fastEffectsSpec()) + scaleOut(motion.fastSpatialSpec(), targetScale = 0.85f),
         ) {
             QuickTilesEditor(
-                inputs = rememberTileInputs(nowModel, tipsModel),
+                inputs = rememberTileInputs(nowModel, tipsModel, controlModel),
+                controls = controlModel,
                 onBack = { tilesEditorOpen = false },
                 modifier = Modifier.predictiveBack(tilesBack),
             )
@@ -426,13 +429,9 @@ private fun MainTabs(
             CenterAlignedTopAppBar(
                 title = { NoxoLogo() },
                 navigationIcon = {
-                    AssistChip(
-                        onClick = onOpenBeta,
-                        label = { Text("Early") },
-                        leadingIcon = { Icon(Icons.Rounded.Science, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                        shape = CircleShape,
-                        modifier = Modifier.padding(start = 12.dp).semantics { contentDescription = "Early version: notice from the author" },
-                    )
+                    OutlinedIconButton(onClick = onOpenBeta, modifier = Modifier.padding(start = 8.dp)) {
+                        Icon(Icons.Rounded.Science, contentDescription = "Notice from Author", tint = MaterialTheme.colorScheme.primary)
+                    }
                 },
                 actions = {
                     FilledTonalIconButton(onClick = onOpenSettings, modifier = Modifier.padding(end = 8.dp)) {
@@ -461,7 +460,9 @@ private fun MainTabs(
                 when (AppTab.entries[page]) {
                     AppTab.NOW -> NowScreen(
                         model = nowModel,
-                        tiles = rememberTileInputs(nowModel, tipsModel),
+                        controls = controlModel,
+                        visible = pager.currentPage == page,
+                        tiles = rememberTileInputs(nowModel, tipsModel, controlModel),
                         onEditTiles = onEditTiles,
                         onOpenTile = { target ->
                             when (target) {

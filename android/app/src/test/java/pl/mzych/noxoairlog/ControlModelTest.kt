@@ -18,6 +18,7 @@ import pl.mzych.noxoairlog.ControlKey.NIGHT
 import pl.mzych.noxoairlog.ControlKey.POWER
 import pl.mzych.noxoairlog.data.ControlProblem
 import pl.mzych.noxoairlog.data.Level.Fixed
+import pl.mzych.noxoairlog.data.QuickTile
 import pl.mzych.noxoairlog.data.Setting
 
 class ControlModelTest : CollectorTest() {
@@ -300,5 +301,26 @@ class ControlModelTest : CollectorTest() {
         assertEquals(setOf(NIGHT), model.failures.keys)
         model.paired()
         assertTrue(model.failures.isEmpty())
+    }
+
+    // ── Quick Tiles ──
+
+    @Test fun aTileSwitchesThePurifier_aSecondTapTakesItBack() = test { model ->
+        answer = """{"state": {"power": true, "fan": 3, "night": true}}"""
+        model.switch(QuickTile.NIGHT_MODE)
+        settle()
+        model.switch(QuickTile.NIGHT_MODE)
+        settle()
+        assertEquals(listOf("""{"night":true}""", """{"night":false}"""), sent)
+    }
+
+    @Test fun tilesWithControlsOnlyOnAPairedPhone() = test { model ->
+        assertTrue(model.hasControls)
+        status = 401
+        model.switch(QuickTile.NIGHT_MODE)
+        settle()
+        assertFalse(model.hasControls)
+        saved.remove("key")
+        assertFalse(ControlModel(newControl(), this).hasControls)
     }
 }

@@ -16,9 +16,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Bedtime
+import androidx.compose.material.icons.rounded.PowerSettingsNew
+import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Air
 import androidx.compose.material.icons.rounded.BatteryChargingFull
@@ -37,6 +42,8 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -45,11 +52,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -58,9 +68,12 @@ import pl.mzych.noxoairlog.data.MAX_QUICK_TILES
 import pl.mzych.noxoairlog.data.QuickTile
 import pl.mzych.noxoairlog.data.REPORT_ZONE
 import pl.mzych.noxoairlog.data.TileContent
+import pl.mzych.noxoairlog.data.TileGroup
 import pl.mzych.noxoairlog.data.TileInputs
 import pl.mzych.noxoairlog.data.TileTarget
 import pl.mzych.noxoairlog.data.buildOutlook
+import pl.mzych.noxoairlog.data.controlMessage
+import pl.mzych.noxoairlog.data.isOn
 import pl.mzych.noxoairlog.data.move
 import pl.mzych.noxoairlog.data.tileContent
 import pl.mzych.noxoairlog.data.toggle
@@ -78,27 +91,48 @@ internal fun quickTileIcon(tile: QuickTile): ImageVector = when (tile) {
     QuickTile.FAN -> Icons.Rounded.Air
     QuickTile.HUMIDIFIER -> Icons.Rounded.Opacity
     QuickTile.BATTERY -> Icons.Rounded.BatteryChargingFull
+    QuickTile.POWER -> Icons.Rounded.PowerSettingsNew
+    QuickTile.FAN_AUTO -> Icons.Rounded.Speed
+    QuickTile.NIGHT_MODE -> Icons.Rounded.Bedtime
+    QuickTile.HUMIDIFIER_SWITCH -> Icons.Rounded.Opacity
+    QuickTile.OSCILLATION -> Icons.Rounded.SwapHoriz
 }
+
+/** The chosen tiles, without those that control while this phone can't. */
+internal fun shownTiles(controls: ControlModel): List<QuickTile> =
+    AppSettings.quickTiles.filter { !it.control || controls.hasControls }
 
 /** Everything the tiles read, from the models that already hold it. The outlook is built like on Outside. */
 @Composable
-internal fun rememberTileInputs(now: NowModel, tips: TipsModel): TileInputs {
+internal fun rememberTileInputs(now: NowModel, tips: TipsModel, controls: ControlModel): TileInputs {
     val indoorPm = now.data?.pollutants?.firstOrNull { it.key == "pm25" }?.value
     val limit = AppSettings.thresholds["pm25"] ?: 15.0
     val thisHour = LocalDateTime.now(REPORT_ZONE).withMinute(0).withSecond(0).withNano(0)
     val fc = remember(tips.forecast, thisHour) { upcomingHours(tips.forecast, thisHour) }
     val outlook = remember(fc, tips.outdoor, indoorPm, limit) { buildOutlook(fc, tips.outdoor, indoorPm, 7.0..12.0, limit) }
-    return TileInputs(now.data, now.maintenance, tips.outdoor, outlook, now.today)
+    return TileInputs(now.data, now.maintenance, tips.outdoor, outlook, now.today, controls.state)
 }
 
-/** One tile: icon, big value, short caption. Alert → error colours; Outside tints its icon in its air quality colour. */
+/**
+ * One tile: icon, big value, short caption. Alert → error colours; Outside tints its icon in its air quality colour.
+ * A tile that controls is filled when [on]; [pending] = its command is on the way.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-internal fun QuickTileCard(tile: QuickTile, content: TileContent, onClick: (() -> Unit)?, modifier: Modifier = Modifier) {
+internal fun QuickTileCard(
+    tile: QuickTile,
+    content: TileContent,
+    onClick: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+    on: Boolean = false,
+    pending: Boolean = false,
+) {
     val scheme = MaterialTheme.colorScheme
-    val container = if (content.alert) scheme.errorContainer else scheme.surfaceContainerHigh
-    val onContainer = if (content.alert) scheme.onErrorContainer else scheme.onSurface
+    val container = if (content.alert) scheme.errorContainer else if (on) scheme.primaryContainer else scheme.surfaceContainerHigh
+    val onContainer = if (content.alert) scheme.onErrorContainer else if (on) scheme.onPrimaryContainer else scheme.onSurface
     val iconTint = when {
         content.alert -> scheme.onErrorContainer
+        on -> onContainer
         content.colorHex != null -> hexColor(content.colorHex)
         else -> scheme.primary
     }
@@ -108,7 +142,10 @@ internal fun QuickTileCard(tile: QuickTile, content: TileContent, onClick: (() -
         colors = CardDefaults.cardColors(containerColor = container, contentColor = onContainer),
     ) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Icon(quickTileIcon(tile), contentDescription = null, tint = iconTint, modifier = Modifier.size(22.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Icon(quickTileIcon(tile), contentDescription = null, tint = iconTint, modifier = Modifier.size(22.dp))
+                if (pending) LoadingIndicator(Modifier.size(22.dp), color = iconTint)
+            }
             Text(
                 content.value,
                 style = MaterialTheme.typography.titleLarge,
@@ -119,7 +156,7 @@ internal fun QuickTileCard(tile: QuickTile, content: TileContent, onClick: (() -
             Text(
                 content.caption,
                 style = MaterialTheme.typography.labelMedium,
-                color = if (content.alert) onContainer else scheme.onSurfaceVariant,
+                color = if (content.alert || on) onContainer else scheme.onSurfaceVariant,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -129,17 +166,27 @@ internal fun QuickTileCard(tile: QuickTile, content: TileContent, onClick: (() -
 
 /** The chosen tiles side by side, equal widths and heights. [onOpen] == null → not clickable (editor preview). */
 @Composable
-internal fun QuickTilesRow(tiles: List<QuickTile>, inputs: TileInputs, onOpen: ((TileTarget) -> Unit)?) {
+internal fun QuickTilesRow(tiles: List<QuickTile>, inputs: TileInputs, controls: ControlModel, onOpen: ((TileTarget) -> Unit)?) {
     Row(
         modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         tiles.forEach { tile ->
             val c = tileContent(tile, inputs)
+            val pending = tile.key?.let(controls.pending::get)
+            val on = isOn(tile, controls.state, pending)
+            // Without a connection to the purifier a tile that controls opens State, like the others.
+            val switches = tile.control && controls.state != null
+            val enabled = !switches || if (tile == QuickTile.POWER) pending == null else controls.usable
             QuickTileCard(
                 tile, c,
-                onClick = onOpen?.let { open -> { open(c.target) } },
-                modifier = Modifier.weight(1f).fillMaxHeight(),
+                onClick = onOpen?.takeIf { !switches }?.let { open -> { open(c.target) } },
+                modifier = Modifier.weight(1f).fillMaxHeight().alpha(if (enabled) 1f else 0.5f).then(
+                    if (switches && onOpen != null) Modifier.clip(RoundedCornerShape(24.dp))
+                        .toggleable(on, enabled, Role.Switch) { controls.switch(tile) }
+                    else Modifier),
+                on = on,
+                pending = pending != null,
             )
         }
     }
@@ -171,12 +218,12 @@ internal fun QuickTilesPlaceholder(onClick: (() -> Unit)?) {
 
 /**
  * The Quick Tiles part of Now: title + ✎, then the chosen tiles (or the dashed hint when none).
- * Nothing at all when hidden in Settings.
+ * Nothing at all when switched off in the editor.
  */
 @Composable
-fun QuickTilesSection(inputs: TileInputs, onEdit: () -> Unit, onOpen: (TileTarget) -> Unit) {
+fun QuickTilesSection(inputs: TileInputs, controls: ControlModel, onEdit: () -> Unit, onOpen: (TileTarget) -> Unit) {
     if (!AppSettings.quickTilesVisible) return
-    val chosen = AppSettings.quickTiles
+    val chosen = shownTiles(controls)
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f)) { SectionTitle("Quick tiles") }
@@ -184,14 +231,17 @@ fun QuickTilesSection(inputs: TileInputs, onEdit: () -> Unit, onOpen: (TileTarge
                 Icon(Icons.Rounded.Edit, contentDescription = "Edit Quick Tiles", tint = MaterialTheme.colorScheme.primary)
             }
         }
-        if (chosen.isEmpty()) QuickTilesPlaceholder(onClick = onEdit) else QuickTilesRow(chosen, inputs, onOpen)
+        if (chosen.isEmpty()) QuickTilesPlaceholder(onClick = onEdit) else QuickTilesRow(chosen, inputs, controls, onOpen)
+        if (chosen.any { it.control }) {
+            (chosen.firstNotNullOfOrNull { controls.failures[it.key] } ?: controls.problem?.let(::controlMessage))?.let { Problem(it) }
+        }
     }
 }
 
 /** Full-page editor, opened from ✎ on Now or from Settings → General. Changes save at once. */
 @Composable
-fun QuickTilesEditor(inputs: TileInputs, onBack: () -> Unit, modifier: Modifier = Modifier) {
-    val chosen = AppSettings.quickTiles
+fun QuickTilesEditor(inputs: TileInputs, controls: ControlModel, onBack: () -> Unit, modifier: Modifier = Modifier) {
+    val chosen = shownTiles(controls)
     val full = chosen.size >= MAX_QUICK_TILES
     Surface(modifier.fillMaxSize()) {
         Column(Modifier.safeDrawingPadding()) {
@@ -214,14 +264,19 @@ fun QuickTilesEditor(inputs: TileInputs, onBack: () -> Unit, modifier: Modifier 
                     .padding(horizontal = 16.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                    Text("Show Quick Tiles on Now", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                    Switch(checked = AppSettings.quickTilesVisible, onCheckedChange = AppSettings::updateQuickTilesVisible)
+                }
                 Text(
-                    "Pick up to $MAX_QUICK_TILES tiles for the Now screen. Tapping a tile there opens its details.",
+                    "Pick up to $MAX_QUICK_TILES tiles for the Now screen. Tapping a tile there opens its details" +
+                        if (controls.hasControls) "; a purifier control switches at once." else ".",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 // Live preview of the row on Now.
                 Column(Modifier.animateContentSize()) {
-                    if (chosen.isEmpty()) QuickTilesPlaceholder(onClick = null) else QuickTilesRow(chosen, inputs, onOpen = null)
+                    if (chosen.isEmpty()) QuickTilesPlaceholder(onClick = null) else QuickTilesRow(chosen, inputs, controls, onOpen = null)
                 }
 
                 if (chosen.isNotEmpty()) {
@@ -238,17 +293,21 @@ fun QuickTilesEditor(inputs: TileInputs, onBack: () -> Unit, modifier: Modifier 
                         )
                     }
                 }
-                SectionTitle("Available")
-                QuickTile.entries.filter { it !in chosen }.forEach { tile ->
-                    TileChoiceRow(
-                        tile = tile,
-                        checked = false,
-                        enabled = !full,
-                        onToggle = { AppSettings.updateQuickTiles(chosen.toggle(tile)) },
-                        onUp = null,
-                        onDown = null,
-                        showArrows = false,
-                    )
+                val left = QuickTile.entries.filter { it !in chosen && (!it.control || controls.hasControls) }
+                TileGroup.entries.forEach { group ->
+                    val tiles = left.filter { it.group == group }
+                    if (tiles.isNotEmpty()) SectionTitle(group.title)
+                    tiles.forEach { tile ->
+                        TileChoiceRow(
+                            tile = tile,
+                            checked = false,
+                            enabled = !full,
+                            onToggle = { AppSettings.updateQuickTiles(chosen.toggle(tile)) },
+                            onUp = null,
+                            onDown = null,
+                            showArrows = false,
+                        )
+                    }
                 }
                 if (full) {
                     Text(

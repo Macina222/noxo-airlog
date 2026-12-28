@@ -251,6 +251,8 @@ private val PLACEHOLDER_POLLUTANTS = listOf(
 @Composable
 fun NowScreen(
     model: NowModel,
+    controls: ControlModel,
+    visible: Boolean,
     tiles: TileInputs,
     onEditTiles: () -> Unit,
     onOpenTile: (TileTarget) -> Unit,
@@ -258,6 +260,7 @@ fun NowScreen(
     modifier: Modifier = Modifier,
     scroll: ScrollState = rememberScrollState(),
 ) {
+    RefreshControls(controls, visible && AppSettings.quickTilesVisible && shownTiles(controls).any { it.control }, model.retryCount)
     val data = model.data
     val error = model.error
     when {
@@ -267,7 +270,7 @@ fun NowScreen(
         else -> RefreshBox(isRefreshing = model.refreshing, onRefresh = model::refresh, modifier = modifier) {
             NowContent(
                 data = data, history = model.history, severity = model.severity, staleError = error,
-                quickTiles = { QuickTilesSection(tiles, onEdit = onEditTiles, onOpen = onOpenTile) },
+                quickTiles = { QuickTilesSection(tiles, controls, onEdit = onEditTiles, onOpen = onOpenTile) },
                 scroll = scroll,
             )
         }

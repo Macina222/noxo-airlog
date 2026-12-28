@@ -21,7 +21,9 @@ import pl.mzych.noxoairlog.data.fanStep
 import pl.mzych.noxoairlog.data.humidityStep
 import pl.mzych.noxoairlog.data.parseControlState
 import pl.mzych.noxoairlog.data.parseNow
+import pl.mzych.noxoairlog.data.offAt
 import pl.mzych.noxoairlog.data.timerIndex
+import java.time.ZonedDateTime
 import java.io.File
 
 class ControlRulesTest {
@@ -92,6 +94,14 @@ class ControlRulesTest {
         assertEquals("350°", of("[${FULL.from}, ${FULL.to}]"))
         assertEquals("95–215°", of("[95, 215]"))
         assertEquals("Facing 150°", of("[150, 150]"))
+    }
+
+    @Test fun timerSaysWhenItTurnsOff() {
+        val evening = ZonedDateTime.parse("2026-12-28T22:40:00+01:00[Europe/Warsaw]")
+        assertEquals("(23:25)", offAt(45, evening))
+        assertEquals("(07:40)", offAt(540, evening))
+        // The clocks go back at 3:00 that night.
+        assertEquals("(02:30)", offAt(120, ZonedDateTime.parse("2026-10-25T01:30:00+02:00[Europe/Warsaw]")))
     }
 
     @Test fun textsOfTheTimer() {

@@ -3,6 +3,7 @@ package pl.mzych.noxoairlog
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -45,6 +46,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import java.time.ZonedDateTime
 import kotlin.math.roundToInt
 import pl.mzych.noxoairlog.data.AppSettings
 import pl.mzych.noxoairlog.data.CardTexts
@@ -57,12 +59,14 @@ import pl.mzych.noxoairlog.data.NowData
 import pl.mzych.noxoairlog.data.Oscillation
 import pl.mzych.noxoairlog.data.Setting
 import pl.mzych.noxoairlog.data.TIMER_STEPS
+import pl.mzych.noxoairlog.data.autoTarget
 import pl.mzych.noxoairlog.data.cardTexts
 import pl.mzych.noxoairlog.data.customRange
 import pl.mzych.noxoairlog.data.fanDrag
 import pl.mzych.noxoairlog.data.fanStep
 import pl.mzych.noxoairlog.data.humidityStep
 import pl.mzych.noxoairlog.data.levelText
+import pl.mzych.noxoairlog.data.offAt
 import pl.mzych.noxoairlog.data.oscillationText
 import pl.mzych.noxoairlog.data.timerIndex
 import pl.mzych.noxoairlog.data.timerText
@@ -223,10 +227,8 @@ private fun HumidifierCard(now: NowData?, texts: CardTexts?, s: ControlState?, m
                 }
             }
         }
-        // /api/now also has the target the purifier picked in Auto.
         if (now != null && texts != null && texts.humidifier != "Off") {
-            val target = now.targetHumidityPct?.let { "Target %.0f%% · ".format(it) }.orEmpty()
-            Detail((target + if (now.device.mistActive) "misting now" else "not misting now").replaceFirstChar { it.uppercase() })
+            Detail(if (now.device.mistActive) "Misting now" else "Not misting now")
         }
         About("Adds moisture until the room reaches the target. In Auto the purifier picks the target.")
     }) {
@@ -235,7 +237,7 @@ private fun HumidifierCard(now: NowData?, texts: CardTexts?, s: ControlState?, m
                 is Setting.Humidity -> levelText(pending.target, "%")
                 is Setting.Humidifier -> "Off"
                 else -> null
-            })
+            }, note = autoTarget(texts?.humidifier, now)?.let { "· $it" })
         if (s != null) {
             StepButton(Icons.Rounded.Remove, "Lower target", model.usable) { step(-1) }
             StepButton(Icons.Rounded.Add, "Higher target", model.usable) { step(+1) }
@@ -303,6 +305,7 @@ private fun TimerCard(s: ControlState, model: ControlModel, expanded: Boolean, o
     var dragged by remember { mutableStateOf<Int?>(null) }   // index in TIMER_STEPS
 
     fun send(minutes: Int) = model.send(ControlKey.TIMER, Setting.Timer(minutes))
+    fun withEnd(minutes: Int) = listOfNotNull(timerText(minutes), offAt(minutes, ZonedDateTime.now())).joinToString(" ")
 
     Pill(expanded, onToggle, details = {
         val index = dragged ?: timerIndex(shown)
@@ -325,25 +328,26 @@ private fun TimerCard(s: ControlState, model: ControlModel, expanded: Boolean, o
         About("The purifier turns itself off when the time is up.")
     }) {
         Head(Icons.Rounded.Timer, "Sleep timer", timerText(s.timerMinutes), model, ControlKey.TIMER,
-            wanted = dragged?.let { timerText(TIMER_STEPS[it]) } ?: pending?.let(::timerText))
+            wanted = dragged?.let { withEnd(TIMER_STEPS[it]) } ?: pending?.let(::withEnd),
+            note = offAt(s.timerMinutes, ZonedDateTime.now()))
         if ((s.timerMinutes ?: 0) > 0) TextButton(onClick = { send(0) }, enabled = model.usable) { Text("Turn off") }
     }
 }
 
 // --- Parts of a card ---------------------------------------------------------------------------
 
-/** Icon, label and the confirmed [value] (null = loading); [wanted] is the value on its way to the purifier. */
+/** Icon, label and the confirmed [value] (null = loading) with a [note]; [wanted] is the value on its way to the purifier. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun RowScope.Head(icon: ImageVector, label: String, value: String?, model: ControlModel, key: ControlKey, wanted: String?) {
+private fun RowScope.Head(icon: ImageVector, label: String, value: String?, model: ControlModel, key: ControlKey, wanted: String?, note: String? = null) {
     val c = MaterialTheme.colorScheme
     Icon(icon, contentDescription = null, tint = c.primary, modifier = Modifier.size(24.dp))
     Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
         Text(label, style = MaterialTheme.typography.labelMedium, color = c.onSurfaceVariant)
         if (value == null) ShimmerBox(Modifier.padding(vertical = 4.dp).width(72.dp).height(20.dp))
-        else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        else FlowRow(itemVerticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(value, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-            if (wanted != null) Text("→ $wanted", style = MaterialTheme.typography.titleMedium, color = c.onSurfaceVariant)
+            (wanted?.let { "→ $it" } ?: note)?.let { Text(it, style = MaterialTheme.typography.titleMedium, color = c.onSurfaceVariant) }
             if (key in model.pending) LoadingIndicator(Modifier.size(20.dp))
         }
         model.failures[key]?.let { Problem(it) }

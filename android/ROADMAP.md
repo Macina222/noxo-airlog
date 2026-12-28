@@ -132,6 +132,8 @@ i przycisk „Edit Quick Tiles” w Settings → General otwierają ten sam edyt
 podgląd na żywo, max 3, kolejność strzałkami ↑↓ (bez przeciągania). Przełącznik „Show Quick Tiles on Now” chowa całą
 sekcję. Kafelek „Above limits today” pokazuje najgorszy pojedynczy czujnik (bez sumowania nakładających się minut).
 Dotknięcie kafelka tylko przełącza zakładkę; bateria otwiera Settings. Logika w `data/QuickTiles.kt` (testy `QuickTilesTest`).
+28 grudnia 2026 (2.0): przełącznik „Show Quick Tiles on Now” jest na górze edytora, a w Settings został sam przycisk. Na sparowanym
+telefonie doszły kafelki sterujące (zasilanie, wentylator auto/ręcznie, tryb nocny, nawilżacz, oscylacja): dotknięcie od razu przełącza.
 
 Pierwotny plan:
 

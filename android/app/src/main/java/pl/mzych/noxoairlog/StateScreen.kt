@@ -45,7 +45,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -60,7 +59,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import java.time.Instant
 import java.time.format.DateTimeFormatter
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import pl.mzych.noxoairlog.data.AppSettings
 import pl.mzych.noxoairlog.data.HowKind
@@ -93,13 +91,7 @@ fun StateScreen(
     modifier: Modifier = Modifier,
     scroll: ScrollState = rememberScrollState(),
 ) {
-    // The pager also keeps the tabs next to the open one composed, so ask only while this one is [visible].
-    LaunchedEffect(visible, model.retryCount, AppSettings.collectorUrl, AppSettings.demoMode) {
-        while (visible) {
-            controls.refresh()
-            delay(CONTROL_REFRESH_MS)
-        }
-    }
+    RefreshControls(controls, visible, model.retryCount)
     var pairing by rememberSaveable { mutableStateOf(false) }
     if (pairing) PairSheet(controls, onClose = { pairing = false })
     val data = model.data
@@ -185,8 +177,6 @@ private fun TankQuestionCard(event: TankEvent, onAnswer: suspend (filled: Boolea
         }
     }
 }
-
-private const val CONTROL_REFRESH_MS = 30_000L   // as in NowModel
 
 private val HM = DateTimeFormatter.ofPattern("HH:mm")
 
