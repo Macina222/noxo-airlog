@@ -1,0 +1,82 @@
+package pl.mzych.noxoairlog
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import pl.mzych.noxoairlog.data.ControlException
+import pl.mzych.noxoairlog.data.ControlInfo
+import pl.mzych.noxoairlog.data.ControlProblem
+import pl.mzych.noxoairlog.data.ControlState
+import pl.mzych.noxoairlog.data.PurifierControl
+import pl.mzych.noxoairlog.data.Setting
+import pl.mzych.noxoairlog.data.controlMessage
+
+/** One command at a time per key: a new one replaces the last. */
+enum class ControlKey { POWER, FAN, AIRFLOW, NIGHT, HUMIDIFIER, OSCILLATION, TIMER }
+
+/** Purifier control as the State tab and Settings see it. Lives in [DysonApp], like [NowModel]. */
+class ControlModel(val control: PurifierControl, private val scope: CoroutineScope, val stepDelayMs: Long = 600) {
+    /** null = not known (yet), or the collector can't be reached. */
+    var info by mutableStateOf<ControlInfo?>(null)
+        private set
+    /** Sent or about to be, not confirmed yet. */
+    var pending by mutableStateOf<Map<ControlKey, Setting>>(emptyMap())
+        private set
+    /** Why the last command on a key failed. */
+    var failures by mutableStateOf<Map<ControlKey, String>>(emptyMap())
+        private set
+
+    /** What the purifier confirmed; null = no control right now, so the cards only show /api/now. */
+    val state: ControlState? get() = info?.takeIf { it.supported && it.connected && it.paired }?.state
+
+    private val jobs = mutableMapOf<ControlKey, Job>()
+    /** Around every request, so that an older answer can't overwrite a newer state. */
+    private val oneRequest = Mutex()
+
+    suspend fun refresh() = oneRequest.withLock {
+        info = try { control.fetch() } catch (_: ControlException) { null }
+    }
+
+    /** [delayMs]: wait for more taps on − and + first, and send only the last value. */
+    fun send(key: ControlKey, setting: Setting, delayMs: Long = 0) {
+        if (setting == Setting.Power(false)) {   // the other commands would turn the purifier on again
+            jobs.values.forEach { it.cancel() }
+            pending = emptyMap()
+        }
+        jobs[key]?.cancel()
+        failures = failures - key
+        pending = pending + (key to setting)
+        jobs[key] = scope.launch {
+            delay(delayMs)
+            oneRequest.withLock {
+                try {
+                    val before = state
+                    val after = control.send(setting)
+                    control.remember(before, setting)
+                    info = info?.copy(state = after)
+                } catch (e: ControlException) {
+                    if (e.problem == ControlProblem.NOT_PAIRED) info = info?.copy(paired = false, state = null)
+                    failures = failures + (key to controlMessage(e))
+                }
+            }
+            pending = pending - key
+        }
+    }
+}
+
+@Composable
+fun rememberControlModel(): ControlModel {
+    val context = LocalContext.current.applicationContext
+    val scope = rememberCoroutineScope()
+    return remember { ControlModel(PurifierControl(context), scope) }
+}
