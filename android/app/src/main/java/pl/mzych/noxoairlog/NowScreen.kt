@@ -568,7 +568,7 @@ private fun ComfortPill(
  * it again); the size change and the arrow use the theme's spring.
  */
 @Composable
-private fun Pill(
+internal fun Pill(
     expanded: Boolean = false,
     onClick: () -> Unit = {},
     details: @Composable () -> Unit = {},

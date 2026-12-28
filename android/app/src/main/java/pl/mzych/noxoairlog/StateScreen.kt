@@ -1,10 +1,16 @@
 package pl.mzych.noxoairlog
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -13,70 +19,59 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Adjust
 import androidx.compose.material.icons.rounded.Air
-import androidx.compose.material.icons.rounded.Autorenew
+import androidx.compose.material.icons.rounded.Calculate
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.CleaningServices
+import androidx.compose.material.icons.rounded.Error
 import androidx.compose.material.icons.rounded.FilterAlt
-import androidx.compose.material.icons.rounded.Opacity
+import androidx.compose.material.icons.rounded.Functions
+import androidx.compose.material.icons.rounded.HdrAuto
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Sensors
 import androidx.compose.material.icons.rounded.Speed
-import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.WaterDrop
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import java.time.Instant
+import java.time.format.DateTimeFormatter
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import pl.mzych.noxoairlog.data.AppSettings
 import pl.mzych.noxoairlog.data.HowKind
 import pl.mzych.noxoairlog.data.HowLine
 import pl.mzych.noxoairlog.data.MaintenanceInfo
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
-import androidx.compose.material.icons.rounded.Calculate
-import androidx.compose.material.icons.rounded.Functions
-import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.Sensors
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
-import pl.mzych.noxoairlog.data.NowData
+import pl.mzych.noxoairlog.data.REPORT_ZONE
+import pl.mzych.noxoairlog.data.TankEvent
 import pl.mzych.noxoairlog.data.Warning
 import pl.mzych.noxoairlog.data.WarningKind
 import pl.mzych.noxoairlog.data.isStale
 import pl.mzych.noxoairlog.data.quickLook
-import pl.mzych.noxoairlog.data.REPORT_ZONE
-import pl.mzych.noxoairlog.data.TankEvent
-import androidx.compose.material3.Button
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.remember
-import kotlinx.coroutines.launch
-import java.time.Instant
-import java.time.format.DateTimeFormatter
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.Error
-import androidx.compose.material.icons.rounded.HdrAuto
-import androidx.compose.material3.Surface
 
 /** Airflow of the PH2 per fan speed, m³/h (same table as DYSON_PH2_FLOW_M3H in app.py). */
 private val FLOW_M3H = mapOf(
@@ -85,15 +80,26 @@ private val FLOW_M3H = mapOf(
 )
 
 
-/** One small settings card: icon + label, big value, grey subtitle. */
-private data class StateItem(val icon: ImageVector, val label: String, val value: String, val subtitle: String)
-
 /**
- * The State tab: what the purifier is set to right now, plus filter / water / deep-clean status.
- * Mirrors the dashboard's "Current state" section. Uses the same cached [NowModel] as the Now tab.
+ * The State tab: what the purifier is set to right now, with controls on a paired phone ([ControlModel]), plus
+ * filter / water / deep-clean status. Uses the same cached [NowModel] as the Now tab.
  */
 @Composable
-fun StateScreen(model: NowModel, onOpenSettings: () -> Unit, modifier: Modifier = Modifier, scroll: ScrollState = rememberScrollState()) {
+fun StateScreen(
+    model: NowModel,
+    controls: ControlModel,
+    visible: Boolean,
+    onOpenSettings: () -> Unit,
+    modifier: Modifier = Modifier,
+    scroll: ScrollState = rememberScrollState(),
+) {
+    // The pager also keeps the tabs next to the open one composed, so ask only while this one is [visible].
+    LaunchedEffect(visible, model.retryCount, AppSettings.collectorUrl, AppSettings.demoMode) {
+        while (visible) {
+            controls.refresh()
+            delay(CONTROL_REFRESH_MS)
+        }
+    }
     val data = model.data
     val error = model.error
     if (data == null && error != null) {
@@ -119,23 +125,16 @@ fun StateScreen(model: NowModel, onOpenSettings: () -> Unit, modifier: Modifier 
             }
 
             SectionTitle("Settings")
-            // Big accent pill: power + airflow / mist / night-mode icons.
-            PowerPill(data)
-            // The other 6 cards, two per row; while loading show shimmering ones with the same labels.
-            val items = data?.let(::stateItems) ?: PLACEHOLDER_ITEMS
-            items.chunked(2).forEach { pair ->
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    // A lone last card (odd count, e.g. "Air changes" hidden) spans the full width.
-                    pair.forEach { StateCard(it, loading = data == null, modifier = Modifier.weight(1f)) }
-                }
-            }
+            // One open card at a time on the whole tab, like on Now.
+            var open by rememberSaveable { mutableStateOf<String?>(null) }
+            fun toggle(k: String) { open = if (open == k) null else k }
+            PowerPill(data, controls)
+            ControlCards(data, controls, open, ::toggle)
 
             SectionTitle("Maintenance")
             // Same predictions as the dashboard (data/Predictions.kt), computed from the local history.
             val m = model.maintenance
-            // Tap a card to see where its numbers come from (one open at a time, like on Now).
-            var open by rememberSaveable { mutableStateOf<String?>(null) }
-            fun toggle(k: String) { open = if (open == k) null else k }
+            // Tap a card to see where its numbers come from.
             MaintenanceCard(Icons.Rounded.FilterAlt, "HEPA + Carbon + De-NOx filter", m?.let { it.filter ?: NOT_LOGGED },
                 expanded = open == "filter", onToggle = { toggle("filter") })
             MaintenanceCard(Icons.Rounded.WaterDrop, "Water tank", m?.water,
@@ -178,6 +177,8 @@ private fun TankQuestionCard(event: TankEvent, onAnswer: suspend (filled: Boolea
         }
     }
 }
+
+private const val CONTROL_REFRESH_MS = 30_000L   // as in NowModel
 
 private val HM = DateTimeFormatter.ofPattern("HH:mm")
 
@@ -225,47 +226,8 @@ private fun QuickLookLine(icon: ImageVector, text: String, tint: Color) {
     }
 }
 
-private val PLACEHOLDER_ITEMS = listOf(
-    StateItem(Icons.Rounded.Speed, "Fan speed", "", ""),
-    StateItem(Icons.Rounded.Autorenew, "Air changes", "", ""),
-    StateItem(Icons.Rounded.Opacity, "Humidifier", "", ""),
-    StateItem(Icons.Rounded.Adjust, "Humidity target", "", ""),
-    StateItem(Icons.Rounded.Air, "Airflow", "", ""),
-    StateItem(Icons.Rounded.SwapHoriz, "Oscillation", "", ""),
-)
-
-/** Builds the 7 cards from /api/now — same wording as the dashboard. */
-private fun stateItems(d: NowData): List<StateItem> {
-    val s = d.device
-    val fan = d.fanSpeed.trimStart('0').ifEmpty { d.fanSpeed }
-    val fanSub = when {
-        s.nightMode -> "Night mode: ON (max 4)"
-        s.nightModeKnown -> "Night mode: OFF"
-        else -> "1–10 or AUTO"
-    }
-    val (achValue, achSub) = estimateAch(d.power, fan, s.nightMode)
-    val (flowValue, flowSub) = when (s.airflow) {
-        "front" -> "Front" to "Cooling jet towards you"
-        "back" -> "Back" to "Diffused, no draught"
-        else -> "—" to "Not reported yet"
-    }
-    val (oscValue, oscSub) = oscillationText(s.oscillation)
-    return listOfNotNull(
-        StateItem(Icons.Rounded.Speed, "Fan speed", fan, fanSub),
-        // Needs the room size: hidden when Settings says "I don't know my room's volume".
-        StateItem(Icons.Rounded.Autorenew, "Air changes", achValue, achSub).takeIf { AppSettings.roomVolumeKnown },
-        StateItem(Icons.Rounded.Opacity, "Humidifier", if (s.humidifierOn) "ON" else "OFF",
-            "Mist active: ${if (s.mistActive) "YES" else "NO"}"),
-        StateItem(Icons.Rounded.Adjust, "Humidity target",
-            d.targetHumidityPct?.let { "%.0f%%".format(it) } ?: "—",
-            if (s.autoHumidity) "Auto (rect)" else "Manual (humt)"),
-        StateItem(Icons.Rounded.Air, "Airflow", flowValue, flowSub),
-        StateItem(Icons.Rounded.SwapHoriz, "Oscillation", oscValue, oscSub),
-    )
-}
-
 /** Air changes per hour from fan speed and room volume (port of estimate_ach in app.py). */
-private fun estimateAch(power: String, fan: String, night: Boolean): Pair<String, String> {
+internal fun estimateAch(power: String, fan: String, night: Boolean): Pair<String, String> {
     if (!power.equals("ON", ignoreCase = true)) return "0.0 ACH" to "Purifier standby (OFF)"
     val vol = AppSettings.roomVolumeM3   // from Settings
     if (fan.equals("AUTO", ignoreCase = true)) {
@@ -279,43 +241,6 @@ private fun estimateAch(power: String, fan: String, night: Boolean): Pair<String
     val flow = FLOW_M3H.getValue(speed)
     val ach = flow / vol
     return "%.1f ACH".format(ach) to "%.0f m³/h · ~%.0f min/exchange".format(flow, 60.0 / ach)
-}
-
-/** API label ("off", "breeze", "90°", "custom 120°") → card value + subtitle. */
-private fun oscillationText(label: String?): Pair<String, String> = when {
-    label == null -> "—" to "Not reported yet"
-    label == "off" -> "Off" to "Fixed direction"
-    label == "breeze" -> "Breeze" to "Natural breeze pattern"
-    label.startsWith("custom") -> label.removePrefix("custom ").trim() to "Custom sweep"
-    label == "on" -> "On" to "Oscillating"
-    else -> label to "Preset sweep"
-}
-
-@Composable
-private fun StateCard(item: StateItem, loading: Boolean, modifier: Modifier = Modifier) {
-    Card(
-        modifier = modifier,
-        shape = RoundedCornerShape(24.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-    ) {
-        Column(Modifier.padding(14.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(item.icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(18.dp))
-                Text(item.label, style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 6.dp))
-            }
-            if (loading) {
-                ShimmerBox(Modifier.padding(top = 8.dp, bottom = 6.dp).width(72.dp).height(24.dp))
-                ShimmerBox(Modifier.width(110.dp).height(12.dp))
-            } else {
-                Text(item.value, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
-                Text(item.subtitle, style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
-            }
-        }
-    }
 }
 
 /** Wide card: wavy progress ring on the left, title / headline / detail on the right. */

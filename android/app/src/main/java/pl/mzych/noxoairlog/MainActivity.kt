@@ -125,6 +125,7 @@ fun DysonApp(linkedTab: AppTab? = null, onLinkOpened: () -> Unit = {}) {
     val motion = MaterialTheme.motionScheme
     // Now-screen data lives here, so it is kept (and refreshed) while other tabs are open.
     val nowModel = rememberNowModel()
+    val controlModel = rememberControlModel()
     // Outdoor data for the Tips tab, also kept across tab switches.
     val tipsModel = rememberTipsModel()
     // A link (the tank-question push) opens its tab over whatever page was open.
@@ -261,6 +262,7 @@ fun DysonApp(linkedTab: AppTab? = null, onLinkOpened: () -> Unit = {}) {
                 settingsOpen = true
             },
             nowModel = nowModel,
+            controlModel = controlModel,
             tipsModel = tipsModel,
             onEditTiles = openTilesEditor,
             onOpenGuide = openGuide,
@@ -400,6 +402,7 @@ private fun MainTabs(
     pager: PagerState,
     onOpenSettings: () -> Unit,
     nowModel: NowModel,
+    controlModel: ControlModel,
     tipsModel: TipsModel,
     onEditTiles: () -> Unit,
     onOpenGuide: () -> Unit,
@@ -472,7 +475,7 @@ private fun MainTabs(
                         scroll = scrolls[page],
                     )
                     AppTab.OUTSIDE -> TipsScreen(tipsModel, nowModel, scroll = scrolls[page])
-                    AppTab.STATE -> StateScreen(nowModel, onOpenSettings, scroll = scrolls[page])
+                    AppTab.STATE -> StateScreen(nowModel, controlModel, visible = pager.currentPage == page, onOpenSettings, scroll = scrolls[page])
                     AppTab.CHARTS -> ChartsScreen(scroll = scrolls[page])
                     AppTab.REPORTS -> ReportsScreen(nowModel, scroll = scrolls[page])
                 }
