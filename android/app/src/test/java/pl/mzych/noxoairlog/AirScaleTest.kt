@@ -32,6 +32,13 @@ class AirScaleTest {
         assertEquals(listOf(0, 1, 2, 3, 4, 5), classes(AirScale.US, "pm10", 54.9, 154.0, 254.0, 354.0, 424.0, 425.0))
     }
 
+    @Test fun indexFollowsTheHomeCountry() {
+        assertEquals(AirScale.IJP, AirScale.forCountry("PL"))
+        assertEquals("US", AirScale.forCountry("US").name)
+        assertEquals("US", AirScale.forCountry("PR").name)   // Puerto Rico has its own code
+        for (c in listOf("DE", "GB", "JP", null)) assertEquals("country $c", "EUROPEAN", AirScale.forCountry(c).name)
+    }
+
     @Test fun everyClassHasALevel() = AirScale.entries.forEach { s ->
         assertEquals(s.levels.last(), s.pm25Level(10_000.0))
     }

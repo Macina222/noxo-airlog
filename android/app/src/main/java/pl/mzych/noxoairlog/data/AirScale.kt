@@ -8,7 +8,7 @@ data class AirLevel(val label: String, val color: String, val meaning: String) {
 }
 
 /**
- * The air quality index used on the Outside tab and in reports, chosen in Settings → General.
+ * The air quality index used on the Outside tab and in reports: the home country's, unless one is chosen in Settings → General.
  * [cutoffs]: class = first edge the value is ≤ to. [whiteTextFrom]: first class whose colour needs white text.
  */
 enum class AirScale(
@@ -101,6 +101,13 @@ enum class AirScale(
     fun pm25Level(v: Double): AirLevel = levels[classOf("pm25", v)!!]
 
     companion object {
-        fun fromKey(key: String?) = entries.firstOrNull { it.name == key } ?: IJP
+        fun fromKey(key: String?) = entries.firstOrNull { it.name == key }
+
+        /** The index for a home in [code] (ISO, "PL"): the European one where neither Poland's nor the US one applies. */
+        fun forCountry(code: String?) = when (code) {
+            "PL" -> IJP
+            "US", "PR", "VI", "GU", "AS", "MP" -> US   // the territories have their own codes
+            else -> EUROPEAN
+        }
     }
 }

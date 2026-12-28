@@ -126,8 +126,8 @@ fun DataGuideScreen(onClose: () -> Unit, modifier: Modifier = Modifier) {
                     Bullet("Copernicus CAMS", "The European air-quality forecast. It is a model and often misses local smog, so the app " +
                         "scales it by how far it is from the live GIOŚ reading (at most ×0.5 – ×2).")
                     Bullet("Scales", "Dyson tiers as in the MyDyson app (Good → Hazardous), the WHO 2021 guidelines, and an " +
-                        "air quality index on the Outside tab and in reports: Polish (IJP), European or US (AQI), chosen in " +
-                        "Settings → General. The Polish one also rates VOC, NO₂ and formaldehyde, with this app's own limits, not official ones. The European and US ones count only PM2.5 and PM10, because the purifier gives VOC " +
+                        "air quality index on the Outside tab and in reports: Polish (IJP), European or US (AQI). It follows your home " +
+                        "location, or you can choose one in Settings → General. The Polish one also rates VOC, NO₂ and formaldehyde, with this app's own limits, not official ones. The European and US ones count only PM2.5 and PM10, because the purifier gives VOC " +
                         "and NO₂ as Dyson's own index. The app applies them to single readings; the official US index uses 24 h " +
                         "averages, so the two can differ.")
                 }

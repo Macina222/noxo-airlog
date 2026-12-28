@@ -136,7 +136,7 @@ fun HomeLocationPicker(modifier: Modifier = Modifier) {
             busy = true
             val loc = runCatching { currentLocationOnce(context) }.getOrNull()
             if (loc != null) {
-                AppSettings.updateHomeLocation(loc.latitude, loc.longitude, AppSettings.HOME_FROM_PHONE)
+                AppSettings.updateHomeLocation(loc.latitude, loc.longitude, AppSettings.HOME_FROM_PHONE, AppSettings.phoneCountry())
                 message = "Saved — the Outside tab now uses this place."
                 messageFor = AppSettings.HOME_FROM_PHONE
             } else {
@@ -223,7 +223,7 @@ fun HomeLocationPicker(modifier: Modifier = Modifier) {
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clickable {
-                                        AppSettings.updateHomeLocation(p.lat, p.lon, p.savedLabel)
+                                        AppSettings.updateHomeLocation(p.lat, p.lon, p.savedLabel, p.countryCode)
                                         message = "Saved — the Outside tab now uses ${p.savedLabel}."
                                         messageFor = p.savedLabel
                                         query = ""

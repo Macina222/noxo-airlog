@@ -315,12 +315,13 @@ private fun GeneralSection(onEditQuickTiles: () -> Unit) {
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text("Air quality index", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp))
         SegmentedChoice(
-            options = AirScale.entries,
-            selected = AppSettings.airScale,
-            label = { if (it == AirScale.IJP) "Polish" else it.shortLabel },
+            options = listOf(null) + AirScale.entries,
+            selected = AppSettings.airScaleChoice,
+            label = { when (it) { null -> "Auto"; AirScale.IJP -> "Poland"; AirScale.EUROPEAN -> "Europe"; AirScale.US -> "US" } },
             onSelect = AppSettings::updateAirScale,
         )
-        Text("Used on the Outside tab and in Reports. The Now tab keeps Dyson's tiers.",
+        Text("Auto follows your home location, now the ${AirScale.forCountry(AppSettings.homeCountry).longLabel}. " +
+            "Used on the Outside tab and in Reports. The Now tab keeps Dyson's tiers.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text("Quick tiles", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp))
         OutlinedButton(onClick = onEditQuickTiles) {

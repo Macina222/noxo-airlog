@@ -19,6 +19,8 @@ class GeocodingTest {
         assertEquals(19.93658, p[0].lon, 1e-9)
         assertEquals("Krakow · Lesser Poland, Poland", p[0].listLabel)
         assertEquals("Krakow, Poland", p[0].savedLabel)
+        assertEquals("PL", p[0].countryCode)
+        assertEquals(null, p[1].countryCode)
     }
 
     @Test fun noResultsKey() = assertTrue(parsePlaces("""{"generationtime_ms":0.12}""").isEmpty())

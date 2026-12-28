@@ -6,7 +6,7 @@ import org.json.JSONObject
 import java.net.URLEncoder
 
 /** A town found by the Open-Meteo geocoding search (Settings → Home location, setup guide). */
-data class Place(val name: String, val region: String?, val country: String?, val lat: Double, val lon: Double) {
+data class Place(val name: String, val region: String?, val country: String?, val countryCode: String?, val lat: Double, val lon: Double) {
     /** One search result row: "Krakow · Lesser Poland, Poland". */
     val listLabel: String
         get() = listOfNotNull(region, country).joinToString(", ").let { if (it.isEmpty()) name else "$name · $it" }
@@ -21,7 +21,7 @@ fun parsePlaces(json: String): List<Place> {
     fun JSONObject.text(k: String) = optString(k).takeIf { has(k) && !isNull(k) && it.isNotBlank() }
     return (0 until results.length()).map { i ->
         val r = results.getJSONObject(i)
-        Place(r.getString("name"), r.text("admin1"), r.text("country"), r.getDouble("latitude"), r.getDouble("longitude"))
+        Place(r.getString("name"), r.text("admin1"), r.text("country"), r.text("country_code"), r.getDouble("latitude"), r.getDouble("longitude"))
     }
 }
 

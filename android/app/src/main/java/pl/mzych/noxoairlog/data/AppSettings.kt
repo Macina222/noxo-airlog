@@ -2,6 +2,7 @@ package pl.mzych.noxoairlog.data
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.icu.util.TimeZone
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -36,9 +37,11 @@ object AppSettings {
     /** Range the Charts tab opens with: "H6", "H24", "D3" or "D7" (ChartRange names). */
     var defaultChartRange by mutableStateOf("H24")
         private set
-    /** Air quality index on the Outside tab and in reports. */
-    var airScale by mutableStateOf(AirScale.IJP)
+    /** Air quality index chosen in Settings; null = the one for [homeCountry]. */
+    var airScaleChoice by mutableStateOf<AirScale?>(null)
         private set
+    /** Air quality index on the Outside tab and in reports. */
+    val airScale: AirScale get() = airScaleChoice ?: AirScale.forCountry(homeCountry)
     /** "" = not set up yet (new install). */
     var collectorUrl by mutableStateOf("")
         private set
@@ -49,6 +52,9 @@ object AppSettings {
         private set
     /** Name of the home place: "Krakow, Poland", "From this phone", or "" = the default (Warsaw). */
     var homeLabel by mutableStateOf("")
+        private set
+    /** ISO code of the home's country ("PL"); null = unknown. */
+    var homeCountry by mutableStateOf<String?>("PL")
         private set
     val homeIsDefault: Boolean get() = homeLabel.isEmpty()
     var roomVolumeM3 by mutableStateOf(DEFAULT_ROOM_M3)
@@ -109,13 +115,15 @@ object AppSettings {
         themeMode = ThemeMode.entries.firstOrNull { it.name == prefs.getString("theme", null) } ?: ThemeMode.SYSTEM
         dynamicColor = prefs.getBoolean("dynamic_color", true)
         defaultChartRange = prefs.getString("chart_range", null) ?: "H24"
-        airScale = AirScale.fromKey(prefs.getString("air_scale", null))
+        airScaleChoice = AirScale.fromKey(prefs.getString("air_scale", null))
         collectorUrl = prefs.getString("collector_url", null) ?: ""
         homeLat = prefs.double("home_lat", DEFAULT_HOME_LAT)
         homeLon = prefs.double("home_lon", DEFAULT_HOME_LON)
         // Before town search only the phone's position could be saved (home_from_phone).
         homeLabel = prefs.getString("home_label", null)
             ?: if (prefs.getBoolean("home_from_phone", false)) HOME_FROM_PHONE else ""
+        // Homes saved before 2.0 have no country.
+        homeCountry = prefs.getString("home_country", null) ?: if (homeIsDefault) "PL" else phoneCountry()
         roomVolumeM3 = prefs.double("room_m3", DEFAULT_ROOM_M3)
         roomVolumeKnown = prefs.getBoolean("room_known", true)
         thresholds = DEFAULT_THRESHOLDS.mapValues { (k, v) -> prefs.double("thr_$k", v) }
@@ -172,17 +180,22 @@ object AppSettings {
         prefs.edit().putString("chart_range", key).apply()
     }
 
-    fun updateAirScale(scale: AirScale) {
-        airScale = scale
-        prefs.edit().putString("air_scale", scale.name).apply()
+    fun updateAirScale(scale: AirScale?) {
+        airScaleChoice = scale
+        prefs.edit().putString("air_scale", scale?.name).apply()
     }
 
+    /** Country of the phone's time zone: tells where a GPS position is without sending it anywhere. */
+    fun phoneCountry(): String? = runCatching { TimeZone.getRegion(TimeZone.getDefault().id) }.getOrNull()
+
     /** [label] = what Settings shows ("" = the default place). */
-    fun updateHomeLocation(lat: Double, lon: Double, label: String) {
+    fun updateHomeLocation(lat: Double, lon: Double, label: String, country: String?) {
         homeLat = lat
         homeLon = lon
         homeLabel = label
+        homeCountry = country
         prefs.edit().putDouble("home_lat", lat).putDouble("home_lon", lon).putString("home_label", label)
+            .putString("home_country", country ?: "")
             .remove("home_from_phone").apply()
         if (label.isNotEmpty()) setStepPending("HOME_LOCATION", false)
     }
@@ -207,7 +220,7 @@ object AppSettings {
         prefs.edit().putString("whats_changed_seen", version).apply()
     }
 
-    fun resetHomeLocation() = updateHomeLocation(DEFAULT_HOME_LAT, DEFAULT_HOME_LON, label = "")
+    fun resetHomeLocation() = updateHomeLocation(DEFAULT_HOME_LAT, DEFAULT_HOME_LON, label = "", country = "PL")
 
     fun updateCollectorUrl(url: String) {
         collectorUrl = normalizeCollectorUrl(url)
