@@ -72,10 +72,11 @@ abstract class CollectorTest {
         } as T
 
     protected var demo = false
+    protected var nextAlarm: Long? = null
     protected var url = "http://127.0.0.1:${server.localPort}"
 
     /** A new one on the same preferences = the app started again. */
-    protected fun newControl() = PurifierControl(prefs, { url }, { demo }, "Pixel 11 Pro")
+    protected fun newControl() = PurifierControl(prefs, { url }, { demo }, "Pixel 11 Pro", { nextAlarm })
 
     protected fun pairedWith(key: String) = prefs.edit().putString("key", key).commit()
 }

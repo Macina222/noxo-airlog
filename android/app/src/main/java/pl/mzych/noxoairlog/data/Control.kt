@@ -1,5 +1,6 @@
 package pl.mzych.noxoairlog.data
 
+import android.app.AlarmManager
 import android.content.Context
 import android.content.SharedPreferences
 import android.os.Build
@@ -18,7 +19,8 @@ import org.json.JSONException
 import org.json.JSONObject
 
 /*
- * Purifier control and pairing: the app's side of collector/control.py (/api/control, /api/pair, /api/phones).
+ * Purifier control and pairing: the app's side of collector/control.py (/api/control, /api/pair, /api/phones),
+ * and the requests for collector/schedules.py (/api/schedules).
  * Design: docs/superpowers/specs/2026-12-27-purifier-control-design.md and 2026-12-28-state-controls-design.md
  */
 
@@ -72,16 +74,17 @@ private fun Level.toJson(): Any = when (this) {
     is Level.Fixed -> value
 }
 
-/** What the purifier last reported; null = not known yet. Newer than /api/now, which can be a minute behind. */
+/** What the purifier last reported; null = not known yet. Newer than /api/now, which can be a minute behind.
+ *  In a [Schedule]: what it sets; null = not changed. */
 data class ControlState(
-    val power: Boolean?,
-    val fan: Level?,
-    val night: Boolean?,
-    val humidifier: Boolean?,
-    val humidity: Level?,
-    val oscillation: Oscillation?,
-    val timerMinutes: Int?,   // minutes left, 0 = off
-    val airflowFront: Boolean?,
+    val power: Boolean? = null,
+    val fan: Level? = null,
+    val night: Boolean? = null,
+    val humidifier: Boolean? = null,
+    val humidity: Level? = null,
+    val oscillation: Oscillation? = null,
+    val timerMinutes: Int? = null,   // minutes left, 0 = off
+    val airflowFront: Boolean? = null,
 )
 
 internal fun parseControlState(json: JSONObject): ControlState {
@@ -117,6 +120,8 @@ data class ControlInfo(
     val connected: Boolean,     // the collector has a connection to the purifier
     val paired: Boolean,
     val state: ControlState?,   // only for a paired phone
+    val schedules: List<Schedule>? = null,   // null also with a collector that can't do them
+    val alarm: Long? = null,    // this phone's next alarm as the collector knows it, epoch seconds
 )
 
 enum class PairMethod { REMOTE, CODE }
@@ -160,11 +165,13 @@ class PurifierControl internal constructor(
     private val collectorUrl: () -> String,
     private val demo: () -> Boolean,
     private val phoneName: String,
+    private val nextAlarm: () -> Long?,
 ) {
     constructor(context: Context) : this(
         context.getSharedPreferences(CONTROL_PREFS, Context.MODE_PRIVATE),
         // The model, not the name set in Android, which often has a person's name in it.
         { AppSettings.collectorUrl }, { AppSettings.demoMode }, Build.MODEL,
+        { context.getSystemService(AlarmManager::class.java).nextAlarmClock?.let { it.triggerTime / 1000 } },
     )
 
     suspend fun fetch(): ControlInfo = request("/api/control") { _, json ->
@@ -173,7 +180,7 @@ class PurifierControl internal constructor(
             connected = json.getBoolean("connected"),
             paired = json.getBoolean("paired"),
             state = json.optJSONObject("state")?.let(::parseControlState),
-        )
+        ).withSchedules(json)
     }
 
     /** Returns only when the purifier confirmed the change (up to about 10 s). */
@@ -208,6 +215,23 @@ class PurifierControl internal constructor(
             if (phone.thisPhone) prefs.edit().remove(KEY).putString(DECLINED, "1").commit()
             left
         }
+
+    val hasKey: Boolean get() = prefs.getString(KEY, null) != null
+
+    suspend fun saveSchedule(info: ControlInfo, schedule: Schedule): ControlInfo =
+        changeSchedules(info, JSONObject().put("save", schedule.toJson(AppSettings.homeLat, AppSettings.homeLon)))
+
+    suspend fun deleteSchedule(info: ControlInfo, id: String): ControlInfo = changeSchedules(info, JSONObject().put("delete", id))
+
+    /** Tells the collector this phone's next alarm, when a schedule ends with one and it is not the one in [info]. */
+    suspend fun syncAlarm(info: ControlInfo): ControlInfo {
+        val next = nextAlarm()
+        if (next == info.alarm || info.schedules.orEmpty().none { it.end == ALARM }) return info
+        return changeSchedules(info, JSONObject().put("alarm", next ?: JSONObject.NULL))
+    }
+
+    private suspend fun changeSchedules(info: ControlInfo, body: JSONObject): ControlInfo =
+        request("/api/schedules", body) { _, json -> info.withSchedules(json) }
 
     /** "Don't pair" on the State tab: pairing only from Settings. Kept here and not in settings.xml, so a new phone asks again. */
     var pairingDeclined: Boolean
@@ -289,6 +313,11 @@ class PurifierControl internal constructor(
 
 /** For the whole app: after a rotation the new sheet has to wait for the id of the start before it. */
 private val oneStart = Mutex()
+
+private fun ControlInfo.withSchedules(json: JSONObject): ControlInfo {
+    val list = json.optJSONArray("schedules") ?: return this
+    return copy(schedules = List(list.length()) { parseSchedule(list.getJSONObject(it)) }, alarm = (json.opt("alarm") as? Number)?.toLong())
+}
 
 private fun parsePhones(json: JSONObject): List<PairedPhone> {
     val phones = json.getJSONArray("phones")

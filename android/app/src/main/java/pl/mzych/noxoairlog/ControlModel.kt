@@ -22,6 +22,7 @@ import pl.mzych.noxoairlog.data.ControlProblem
 import pl.mzych.noxoairlog.data.ControlState
 import pl.mzych.noxoairlog.data.PairedPhone
 import pl.mzych.noxoairlog.data.PurifierControl
+import pl.mzych.noxoairlog.data.Schedule
 import pl.mzych.noxoairlog.data.Setting
 import pl.mzych.noxoairlog.data.controlMessage
 
@@ -59,6 +60,7 @@ class ControlModel(val control: PurifierControl, private val scope: CoroutineSco
     suspend fun refresh() = oneRequest.withLock {
         try {
             info = control.fetch()
+            info = control.syncAlarm(info!!)
             problem = null
         } catch (e: ControlException) {
             info = null
@@ -122,6 +124,27 @@ class ControlModel(val control: PurifierControl, private val scope: CoroutineSco
     private fun unpaired() {
         info = info?.copy(paired = false, state = null)
         phones = null
+    }
+
+    /** null = none can be made: not paired, or the collector is older or can't be reached. */
+    val schedules: List<Schedule>? get() = info?.takeIf { it.paired }?.schedules
+
+    /** Returns the problem to show, or null. */
+    suspend fun saveSchedule(schedule: Schedule): String? = changeSchedules { control.saveSchedule(it, schedule) }
+
+    /** Returns the problem to show, or null. */
+    suspend fun deleteSchedule(id: String): String? = changeSchedules { control.deleteSchedule(it, id) }
+
+    private suspend fun changeSchedules(request: suspend (ControlInfo) -> ControlInfo): String? = oneRequest.withLock {
+        val before = info ?: return@withLock "The collector can't be reached."
+        try {
+            info = request(before)
+            info = control.syncAlarm(info!!)
+            null
+        } catch (e: ControlException) {
+            if (e.problem == ControlProblem.NOT_PAIRED) unpaired()
+            controlMessage(e)
+        }
     }
 
     /** Returns the problem to show, or null. */
