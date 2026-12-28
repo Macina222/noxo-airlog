@@ -5,6 +5,8 @@ import io
 import json
 import os
 import tempfile
+import threading
+import time
 import unittest
 from unittest import mock
 
@@ -12,7 +14,8 @@ import control
 from control import Control, ControlError, command_data
 
 START = {"fpwr": "ON", "auto": "ON", "fnsp": "AUTO", "nmod": "OFF", "hume": "HUMD", "haut": "ON", "humt": "0060",
-         "oson": "ON", "ancp": "BRZE", "osal": "0180", "osau": "0180", "sltm": "OFF"}
+         "oson": "ON", "ancp": "BRZE", "osal": "0180", "osau": "0180", "sltm": "OFF",
+         "fdir": "ON"}
 
 
 class FakePurifier:
@@ -68,8 +71,8 @@ class ControlCase(unittest.TestCase):
         with open(self.code) as f:
             return json.load(f)["code"]
 
-    def paired_key(self):
-        return self.control.pair({"id": self.start("code"), "code": self.shown_code()})[1]["key"]
+    def paired_key(self, name="Phone"):
+        return self.control.pair({"id": self.start("code", name=name), "code": self.shown_code()})[1]["key"]
 
 
 class CommandDataTest(unittest.TestCase):
@@ -90,6 +93,8 @@ class CommandDataTest(unittest.TestCase):
             ({"oscillation": [150, 150]}, {"fpwr": "ON", "oson": "ON", "ancp": "CUST", "osal": "0150", "osau": "0150"}),
             ({"timer": 0}, {"sltm": "OFF"}),
             ({"timer": 540}, {"sltm": "0540"}),
+            ({"airflow": "front"}, {"fdir": "ON"}),
+            ({"airflow": "back"}, {"fdir": "OFF"}),
         ]:
             with self.subTest(body):
                 self.assertEqual(command_data(body), data)
@@ -100,7 +105,8 @@ class CommandDataTest(unittest.TestCase):
                      {"humidity": 25}, {"humidity": 52}, {"humidity": 75}, {"oscillation": 180}, {"oscillation": 60},
                      {"oscillation": [100, 120]}, {"oscillation": [200, 100]}, {"oscillation": [0, 90]},
                      {"oscillation": [90]}, {"oscillation": ["5", "90"]}, {"oscillation": {}},
-                     {"timer": 14}, {"timer": 541}, {"timer": False}]:
+                     {"timer": 14}, {"timer": 541}, {"timer": False}, {"airflow": "left"}, {"airflow": True},
+                     {"airflow": []}]:
             with self.subTest(body), self.assertRaises(ControlError) as e:
                 command_data(body)
             self.assertEqual(e.exception.status, 400)
@@ -117,12 +123,13 @@ class CommandTest(ControlCase):
     def test_answers_with_the_confirmed_state_in_the_form_of_the_commands(self):
         self.assertEqual(self.control.info(self.key)["state"],
                          {"power": True, "fan": "auto", "night": False, "humidifier": True, "humidity": "auto",
-                          "oscillation": "breeze", "timer": 0})
+                          "oscillation": "breeze", "timer": 0, "airflow": "front"})
         self.assertEqual(self.set(fan=4)["fan"], 4)
         self.assertEqual(self.set(oscillation=[100, 280])["oscillation"], [100, 280])
         self.assertEqual(self.set(oscillation=90)["oscillation"], 90)
         self.assertEqual(self.set(humidity=50)["humidity"], 50)
         self.assertEqual(self.set(timer=20)["timer"], 19)
+        self.assertEqual(self.set(airflow="back")["airflow"], "back")
 
     def test_silent_purifier_is_not_a_success(self):
         self.purifier.answers = False
@@ -309,6 +316,66 @@ class ServerTest(ControlCase):
     def test_taken_port_only_turns_control_off(self):
         self.assertIsNone(self.control.serve(self.server.server_port))
         self.assertIn("control is off", self.log.getvalue())
+
+
+class PhonesTest(ControlCase):
+    def test_list_marks_the_caller(self):
+        self.paired_key("Pixel 11 Pro")
+        b = self.paired_key("Xperia 1 VI")
+        phones = self.control.phones(b)["phones"]
+        self.assertEqual([(p["name"], p["this"]) for p in phones], [("Pixel 11 Pro", False), ("Xperia 1 VI", True)])
+        self.assertEqual(set(phones[0]), {"id", "name", "paired", "this"})
+        self.assertAlmostEqual(phones[0]["paired"], time.time(), delta=5)
+
+    def test_removed_phone_is_out_and_the_others_stay(self):
+        a, b = self.paired_key("A"), self.paired_key("B")
+        first = self.control.phones(b)["phones"][0]["id"]
+        self.assertEqual([p["name"] for p in self.control.remove_phone(b, {"remove": first})["phones"]], ["B"])
+        self.fails(401, self.control.phones, a)
+        self.assertTrue(self.control.paired(b))
+        self.assertEqual(len(self.control.remove_phone(b, {"remove": first})["phones"]), 1)   # already gone: no error
+
+    def test_phone_can_remove_itself(self):
+        a = self.paired_key()
+        own = self.control.phones(a)["phones"][0]["id"]
+        self.assertEqual(self.control.remove_phone(a, {"remove": own}), {"phones": []})
+        self.fails(401, self.control.phones, a)
+
+    def test_needs_a_key_but_not_the_purifier(self):
+        a = self.paired_key()
+        self.purifier.connected = False
+        self.assertEqual(len(self.control.phones(a)["phones"]), 1)
+        for key in ("", "wrong"):
+            self.fails(401, self.control.phones, key)
+            self.fails(401, self.control.remove_phone, key, {"remove": "x"})
+        for body in (None, {}, {"remove": 1}, {"remove": "x", "y": 1}):
+            self.fails(400, self.control.remove_phone, a, body)
+
+    def test_names_are_cleaned(self):
+        for sent, shown in (("x" * 60, "x" * 40), ("a\n\u202eb", "ab"), ("  ", "Phone"), (None, "Phone"), (5, "Phone")):
+            with self.subTest(sent):
+                key = self.paired_key(sent)
+                self.assertEqual(self.control.phones(key)["phones"][-1]["name"], shown)
+
+    def test_pairing_and_removing_at_once_lose_nothing(self):
+        keys = [self.paired_key(str(i)) for i in range(5)]
+        ids = [p["id"] for p in self.control.phones(keys[0])["phones"]]
+        pid, code = self.start("code", name="new"), self.shown_code()
+        jobs = [threading.Thread(target=self.control.remove_phone, args=(keys[0], {"remove": i})) for i in ids[1:]]
+        jobs.append(threading.Thread(target=self.control.pair, args=({"id": pid, "code": code},)))
+        for j in jobs:
+            j.start()
+        for j in jobs:
+            j.join()
+        self.assertEqual(sorted(p["name"] for p in self.control.phones(keys[0])["phones"]), ["0", "new"])
+
+    def test_broken_entries_in_the_file_are_skipped(self):
+        a = self.paired_key("A")
+        with open(self.keys) as f:
+            good = json.load(f)
+        with open(self.keys, "w") as f:
+            json.dump(["x", None, {"sha": 1}, {"sha": "y", "name": "n"}] + good, f)
+        self.assertEqual([p["name"] for p in self.control.phones(a)["phones"]], ["A"])
 
 
 if __name__ == "__main__":

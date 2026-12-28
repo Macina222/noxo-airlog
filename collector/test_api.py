@@ -251,7 +251,7 @@ class TankQuestionTest(unittest.TestCase):
         self.assertEqual(len(sent), 1)
         self.assertEqual(sent[0][-1], "noxoairlog://state")
 class PassToLoggerTest(unittest.TestCase):
-    """/api/control and /api/pair: only over Tailscale, passed on to the server in logger.py."""
+    """/api/control, /api/pair and /api/phones: only over Tailscale, passed on to the server in logger.py."""
     def serve(self, handler):
         server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
         threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -292,11 +292,15 @@ class PassToLoggerTest(unittest.TestCase):
                            **{"Content-Type": "application/json"})
         self.assertEqual(answer, (504, b'{"error":"x"}'))
         self.assertEqual(self.seen, [("/api/control", "Bearer k", "application/json", b'{"night":true}')])
-        self.assertEqual(self.call("GET", "/api/control")[0], 200)
+        for path in ("/api/control", "/api/phones"):
+            self.assertEqual(self.call("GET", path)[0], 200)
+        self.assertEqual(self.call("POST", "/api/phones", b'{"remove":"a1"}')[0], 504)
+        self.assertEqual([s if isinstance(s, str) else s[0] for s in self.seen], ["/api/control", "/api/control", "/api/phones", "/api/phones"])
 
     def test_other_networks_are_refused(self):
         with mock.patch.object(api, "TAILSCALE", ipaddress.ip_network("100.64.0.0/10")):
-            for method, path, body in (("GET", "/api/control", None), ("POST", "/api/control", "{}"), ("POST", "/api/pair", "{}")):
+            for method, path, body in (("GET", "/api/control", None), ("POST", "/api/control", "{}"), ("POST", "/api/pair", "{}"),
+                                       ("GET", "/api/phones", None), ("POST", "/api/phones", "{}")):
                 self.assertEqual(self.call(method, path, body)[0], 403)
         self.assertEqual(self.seen, [])
 

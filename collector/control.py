@@ -1,8 +1,8 @@
 """Purifier control and pairing. Runs inside logger.py, which owns the only connection to the purifier.
 
-Serves /api/control and /api/pair on 127.0.0.1 only; api.py passes them on for clients on Tailscale. The key is checked
-here, not in api.py, because every program on the collector can reach this port.
-Design: docs/superpowers/specs/2026-12-27-purifier-control-design.md
+Serves /api/control, /api/pair and /api/phones on 127.0.0.1 only; api.py passes them on for clients on Tailscale. The key
+is checked here, not in api.py, because every program on the collector can reach this port.
+Design: docs/superpowers/specs/2026-12-27-purifier-control-design.md and 2026-12-28-state-controls-design.md
 """
 import hashlib
 import json
@@ -18,7 +18,8 @@ from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 HOME = os.path.expanduser("~")
-KEYS_FILE = os.path.join(HOME, "airlog_keys.json")        # SHA-256 of each paired phone's key; delete it to unpair all
+# {"sha", "name", "paired"} per phone, sha = SHA-256 of its key; delete the file to unpair all
+KEYS_FILE = os.path.join(HOME, "airlog_keys.json")
 CODE_FILE = os.path.join(HOME, "airlog_pair_code.json")   # read by setup.py --code
 PORT = 8001
 MAX_BODY = 1024
@@ -30,6 +31,7 @@ REMOTE_S = 60
 CODE_S = 120
 CLAIM_S = 30            # time to collect the key after the press
 CODE_TRIES = 5
+MAX_NAME = 40
 CODE_PAUSE_S = 15 * 60  # wrong codes are counted over this time, also across pairings: a new code gives no new tries
 REMOTE_REASON = "PRC"   # mode-reason of a change made with the purifier's remote
 
@@ -79,6 +81,8 @@ def command_data(body) -> dict:
             return {"sltm": "OFF"}
         if _is_int(v, 15, 540):
             return {"sltm": f"{v:04d}"}
+    if name == "airflow" and v in ("front", "back"):
+        return {"fdir": "ON" if v == "front" else "OFF"}
     raise ControlError(400, f"wrong setting or value: {name}")
 
 
@@ -112,6 +116,7 @@ def app_state(s: dict) -> dict:
         "humidity": "auto" if s.get("haut") == "ON" else _number(s.get("humt")),
         "oscillation": oscillation,
         "timer": 0 if s.get("sltm") == "OFF" else _number(s.get("sltm")),
+        "airflow": {"ON": "front", "OFF": "back"}.get(s.get("fdir")),
     }
 
 
@@ -139,13 +144,27 @@ def _sha(key: str) -> str:
     return hashlib.sha256(key.encode()).hexdigest()
 
 
-def _load_keys() -> list[str]:
+def _load_keys() -> list[dict]:
     try:
         with open(KEYS_FILE) as f:
             keys = json.load(f)
     except (OSError, ValueError):
         return []
-    return [k for k in keys if isinstance(k, str)] if isinstance(keys, list) else []
+    if not isinstance(keys, list):
+        return []
+    return [k for k in keys if isinstance(k, dict) and isinstance(k.get("sha"), str) and isinstance(k.get("name"), str)
+            and isinstance(k.get("paired"), int)]
+
+
+def _find(key: str, phones: list[dict]) -> dict | None:
+    digest = _sha(key)
+    return next((p for p in phones if secrets.compare_digest(digest.encode(), p["sha"].encode())), None)
+
+
+def _clean_name(name) -> str:
+    """The phone's model, shown on the other phones: it comes from the network, so no control characters or long texts."""
+    text = "".join(c for c in name if c.isprintable())[:MAX_NAME].strip() if isinstance(name, str) else ""
+    return text or "Phone"
 
 
 def _notify_code(code: str | None) -> None:
@@ -210,8 +229,7 @@ class Control:
     # ── commands ──
 
     def paired(self, key: str) -> bool:
-        digest = _sha(key)
-        return any(secrets.compare_digest(digest.encode(), k.encode()) for k in _load_keys())
+        return _find(key, _load_keys()) is not None
 
     def info(self, key: str) -> dict:
         paired = self.paired(key)
@@ -267,7 +285,7 @@ class Control:
         if not isinstance(body, dict):
             raise ControlError(400, "body must be an object")
         if "method" in body:
-            return 200, self._start_pairing(body["method"], body.get("id"))
+            return 200, self._start_pairing(body["method"], body.get("id"), body.get("name"))
         return self._finish_pairing(body.get("id"), body.get("code"))
 
     def _check_tries(self) -> None:
@@ -275,7 +293,7 @@ class Control:
         if len(self._wrong) >= CODE_TRIES:
             raise ControlError(429, "too many wrong codes, try again in 15 minutes")
 
-    def _start_pairing(self, method, old_id) -> dict:
+    def _start_pairing(self, method, old_id, name) -> dict:
         """old_id: the caller's own running pairing, which the new one replaces (from the remote to the code)."""
         if method not in ("remote", "code"):
             raise ControlError(400, 'method must be "remote" or "code"')
@@ -295,7 +313,7 @@ class Control:
                 _write_private(CODE_FILE, {"code": code, "expires": time.time() + CODE_S})
             seconds = REMOTE_S if method == "remote" else CODE_S
             self._pairing = {"id": secrets.token_urlsafe(16), "method": method, "code": code, "pressed": False,
-                             "expires": time.monotonic() + seconds}
+                             "name": _clean_name(name), "expires": time.monotonic() + seconds}
             started = {"id": self._pairing["id"], "expires_in": seconds}
         if code:
             _notify_code(code)
@@ -318,7 +336,7 @@ class Control:
                     self._check_tries()
                     raise ControlError(400, f"wrong code, tries left: {CODE_TRIES - len(self._wrong)}")
             key = secrets.token_urlsafe(32)
-            _write_private(KEYS_FILE, _load_keys() + [_sha(key)])
+            _write_private(KEYS_FILE, _load_keys() + [{"sha": _sha(key), "name": p["name"], "paired": int(time.time())}])
             self._pairing = None
             self._wrong.clear()
         if p["method"] == "code":
@@ -329,6 +347,34 @@ class Control:
                 pass
         print("a phone was paired by", p["method"], flush=True)
         return 200, {"key": key}
+
+    # ── paired phones ──
+
+    @staticmethod
+    def _phones(phones: list[dict], own: dict | None) -> dict:
+        return {"phones": [{"id": p["sha"][:12], "name": p["name"], "paired": p["paired"], "this": p is own} for p in phones]}
+
+    def phones(self, key: str) -> dict:
+        phones = _load_keys()
+        own = _find(key, phones)
+        if own is None:
+            raise ControlError(401, "this phone is not paired")
+        return self._phones(phones, own)
+
+    def remove_phone(self, key: str, body) -> dict:
+        """Any paired phone can remove any other, otherwise a lost one could not be cut off."""
+        with self._cond:   # as in _finish_pairing, so that neither writes over the other's change
+            phones = _load_keys()
+            own = _find(key, phones)
+            if own is None:
+                raise ControlError(401, "this phone is not paired")
+            if not isinstance(body, dict) or list(body) != ["remove"] or not isinstance(body["remove"], str):
+                raise ControlError(400, 'send {"remove": id}')
+            left = [p for p in phones if p["sha"][:12] != body["remove"]]
+            if len(left) < len(phones):
+                _write_private(KEYS_FILE, left)
+                print("a paired phone was removed", flush=True)
+        return self._phones(left, own)
 
     # ── local server ──
 
@@ -378,9 +424,11 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         def handle():
-            if self.path != "/api/control":
-                raise ControlError(404, "Not found")
-            return 200, self.server.control.info(self._key())
+            if self.path == "/api/control":
+                return 200, self.server.control.info(self._key())
+            if self.path == "/api/phones":
+                return 200, self.server.control.phones(self._key())
+            raise ControlError(404, "Not found")
         self._answer(handle)
 
     def do_POST(self):
@@ -389,6 +437,8 @@ class Handler(BaseHTTPRequestHandler):
                 return 200, self.server.control.command(self._key(), self._body())
             if self.path == "/api/pair":
                 return self.server.control.pair(self._body())
+            if self.path == "/api/phones":
+                return 200, self.server.control.remove_phone(self._key(), self._body())
             raise ControlError(404, "Not found")
         self._answer(handle)
 

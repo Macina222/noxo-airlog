@@ -597,7 +597,7 @@ class Handler(BaseHTTPRequestHandler):
             elif parsed.path == "/api/events":
                 payload = json.dumps(build_events_payload()).encode("utf-8")
                 self._send(200, payload, "application/json; charset=utf-8")
-            elif parsed.path == "/api/control":
+            elif parsed.path in ("/api/control", "/api/phones"):
                 self._pass_to_logger("GET", parsed.path)
             elif parsed.path in ("/", "/index.html"):
                 self._send(200, MOBILE_HTML.encode("utf-8"), "text/html; charset=utf-8")
@@ -626,7 +626,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         path = urlparse(self.path).path
-        if path not in ("/api/events", "/api/control", "/api/pair"):
+        if path not in ("/api/events", "/api/control", "/api/pair", "/api/phones"):
             self._send(404, b'{"error":"Not found"}', "application/json")
             return
         try:
