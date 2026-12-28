@@ -1,6 +1,8 @@
 package pl.mzych.noxoairlog
 
+import java.util.concurrent.CountDownLatch
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -232,5 +234,71 @@ class ControlModelTest : CollectorTest() {
         url = good
         model.refresh()
         assertNull(model.problem)
+    }
+
+    // ── a command replaced while its request is on its way ──
+
+    /** The first fan request ends with [first] after [next] was sent; every later one succeeds. */
+    private suspend fun CoroutineScope.replaceDuringRequest(model: ControlModel, first: Pair<Int, String>, next: () -> Unit) {
+        val arrived = CountDownLatch(1)
+        val go = CountDownLatch(1)
+        respond = { r ->
+            when {
+                r.line.startsWith("GET") -> 200 to info
+                r.body == """{"fan":4}""" -> { arrived.countDown(); go.await(); first }
+                else -> status to answer
+            }
+        }
+        model.send(FAN, Setting.Fan(Fixed(4)))
+        while (arrived.count > 0) delay(5)
+        next()
+        go.countDown()
+        settle()
+    }
+
+    private val notConfirmed = 504 to """{"error": "not confirmed"}"""
+
+    @Test fun replacedCommandDoesNotReportItsFailure() = test { model ->
+        answer = """{"state": {"power": true, "fan": 5}}"""
+        var during: Setting? = null
+        duringRequest = { if (requests.last().body == """{"fan":5}""") during = model.pending[FAN] }
+        replaceDuringRequest(model, notConfirmed) { model.send(FAN, Setting.Fan(Fixed(5))) }
+        assertEquals(Setting.Fan(Fixed(5)), during)
+        assertEquals(Fixed(5), model.state?.fan)
+        assertTrue(model.pending.isEmpty() && model.failures.isEmpty())
+    }
+
+    @Test fun powerOffHidesTheFailureOfTheCommandBefore() = test { model ->
+        answer = """{"state": {"power": false}}"""
+        replaceDuringRequest(model, notConfirmed) { model.send(POWER, Setting.Power(false)) }
+        assertEquals(false, model.state?.power)
+        assertTrue(model.pending.isEmpty() && model.failures.isEmpty())
+    }
+
+    /** The purifier did change to 4, so 3 would be wrong. */
+    @Test fun confirmedValueStaysWhenTheNextCommandFails() = test { model ->
+        status = 504
+        replaceDuringRequest(model, 200 to """{"state": {"power": true, "fan": 4}}""") { model.send(FAN, Setting.Fan(Fixed(5))) }
+        assertEquals(Fixed(4), model.state?.fan)
+        assertEquals(setOf(FAN), model.failures.keys)
+    }
+
+    /** + after "Power off" would turn the purifier on again. */
+    @Test fun controlsStopAsSoonAsPowerOffIsSent() = test { model ->
+        assertTrue(model.usable)
+        answer = """{"state": {"power": false}}"""
+        model.send(POWER, Setting.Power(false))
+        assertFalse(model.usable)
+        settle()
+        assertFalse(model.usable)
+    }
+
+    @Test fun pairingAgainClearsOldErrors() = test { model ->
+        status = 401
+        model.send(NIGHT, Setting.Night(true))
+        settle()
+        assertEquals(setOf(NIGHT), model.failures.keys)
+        model.paired()
+        assertTrue(model.failures.isEmpty())
     }
 }

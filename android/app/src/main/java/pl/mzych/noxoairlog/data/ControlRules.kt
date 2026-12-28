@@ -27,7 +27,12 @@ fun fanStep(shown: Level?, last: Int, delta: Int, night: Boolean): FanChoice {
     return FanChoice(to.takeIf { it != from }, false)
 }
 
-fun fanDrag(wanted: Int, night: Boolean) = FanChoice(wanted.coerceIn(1, fanMax(night)), askNight = wanted > fanMax(night))
+/** Above the limit it goes to the limit, but never down to it: the purifier can already run faster in night mode. */
+fun fanDrag(shown: Level?, wanted: Int, night: Boolean): FanChoice {
+    val max = fanMax(night)
+    if (wanted <= max) return FanChoice(wanted.coerceAtLeast(1), false)
+    return FanChoice(max.takeIf { shown !is Level.Fixed || shown.value < max }, askNight = night)
+}
 
 /** − or + (5%). From Auto or off to the [last] target chosen in the app. */
 fun humidityStep(shown: Level?, on: Boolean, last: Int, delta: Int): Int =

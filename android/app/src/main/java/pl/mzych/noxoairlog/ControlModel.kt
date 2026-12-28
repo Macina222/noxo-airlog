@@ -9,10 +9,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import pl.mzych.noxoairlog.data.ControlException
 import pl.mzych.noxoairlog.data.ControlInfo
 import pl.mzych.noxoairlog.data.ControlProblem
@@ -46,6 +49,9 @@ class ControlModel(val control: PurifierControl, private val scope: CoroutineSco
     /** What the purifier confirmed; null = no control right now, so the cards only show /api/now. */
     val state: ControlState? get() = info?.takeIf { it.supported && it.connected && it.paired }?.state
 
+    /** Fan and oscillation commands turn the purifier on by themselves, so while it is off, or about to be, only the power button works. */
+    val usable: Boolean get() = state?.power != false && pending[ControlKey.POWER] != Setting.Power(false)
+
     private val jobs = mutableMapOf<ControlKey, Job>()
     /** Around every request, so that an older answer can't overwrite a newer state. */
     private val oneRequest = Mutex()
@@ -78,6 +84,7 @@ class ControlModel(val control: PurifierControl, private val scope: CoroutineSco
 
     suspend fun paired() {
         later = false
+        failures = emptyMap()   // "no longer paired"
         refresh()
     }
 
@@ -92,19 +99,24 @@ class ControlModel(val control: PurifierControl, private val scope: CoroutineSco
         pending = pending + (key to setting)
         jobs[key] = scope.launch {
             delay(delayMs)
-            oneRequest.withLock {
-                try {
-                    val before = state
-                    val after = control.send(setting)
-                    control.remember(before, setting)
-                    info = info?.copy(state = after)
-                } catch (e: ControlException) {
-                    if (e.problem == ControlProblem.NOT_PAIRED) unpaired()
-                    failures = failures + (key to controlMessage(e))
-                }
-            }
+            // On its way it can't be taken back, so what the purifier confirms counts even when a newer command replaced this one.
+            val failure = oneRequest.withLock { withContext(NonCancellable) { sendNow(setting) } }
+            ensureActive()   // replaced: the newer command reports its own result
             pending = pending - key
+            if (failure != null) failures = failures + (key to failure)
         }
+    }
+
+    /** Returns the problem to show, or null. */
+    private suspend fun sendNow(setting: Setting): String? = try {
+        val before = state
+        val after = control.send(setting)
+        control.remember(before, setting)
+        info = info?.copy(state = after)
+        null
+    } catch (e: ControlException) {
+        if (e.problem == ControlProblem.NOT_PAIRED) unpaired()
+        controlMessage(e)
     }
 
     private fun unpaired() {

@@ -42,8 +42,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 import pl.mzych.noxoairlog.data.AppSettings
 import pl.mzych.noxoairlog.data.CardTexts
 import pl.mzych.noxoairlog.data.ControlState
@@ -64,7 +66,6 @@ import pl.mzych.noxoairlog.data.levelText
 import pl.mzych.noxoairlog.data.oscillationText
 import pl.mzych.noxoairlog.data.timerIndex
 import pl.mzych.noxoairlog.data.timerText
-import kotlin.math.roundToInt
 
 /**
  * The purifier's settings on the State tab, one card open at a time ([open], [onToggle]). With control they show and
@@ -81,9 +82,6 @@ fun ControlCards(now: NowData?, model: ControlModel, open: String?, onToggle: (S
     // /api/now does not have the timer.
     if (s != null) TimerCard(s, model, open == "timer") { onToggle("timer") }
 }
-
-/** Fan and oscillation commands turn the purifier on by themselves, so while it is off only the power button works. */
-private val ControlState.usable: Boolean get() = power != false
 
 @Composable
 private fun FanCard(now: NowData?, texts: CardTexts?, s: ControlState?, model: ControlModel, expanded: Boolean, onToggle: () -> Unit) {
@@ -103,7 +101,7 @@ private fun FanCard(now: NowData?, texts: CardTexts?, s: ControlState?, model: C
 
     Pill(expanded, onToggle, details = {
         if (s != null) {
-            Choice(listOf("Auto", "Manual"), if (shown == Level.Auto) "Auto" else "Manual", s.usable) {
+            Choice(listOf("Auto", "Manual"), if (shown == Level.Auto) "Auto" else "Manual", model.usable) {
                 if (it == "Auto") send(Level.Auto)
                 else fanStep(null, model.control.lastFan, 0, night).speed?.let { v -> send(Level.Fixed(v)) }
             }
@@ -114,7 +112,7 @@ private fun FanCard(now: NowData?, texts: CardTexts?, s: ControlState?, model: C
                     Slider(
                         value = speed.toFloat(),
                         onValueChange = {
-                            val choice = fanDrag(it.roundToInt(), night)
+                            val choice = fanDrag(shown, it.roundToInt(), night)
                             if (dragged == null || choice.askNight) askNight = choice.askNight
                             dragged = choice.speed
                         },
@@ -122,10 +120,10 @@ private fun FanCard(now: NowData?, texts: CardTexts?, s: ControlState?, model: C
                             dragged?.takeIf { Level.Fixed(it) != shown }?.let { send(Level.Fixed(it)) }
                             dragged = null
                         },
-                        enabled = s.usable,
+                        enabled = model.usable,
                         valueRange = 1f..10f,
                         steps = 8,
-                        modifier = Modifier.semantics { contentDescription = "Fan speed" },
+                        modifier = Modifier.semantics { contentDescription = "Fan speed"; stateDescription = "$speed" },
                     )
                     Ends("1", "10")
                 }
@@ -135,7 +133,7 @@ private fun FanCard(now: NowData?, texts: CardTexts?, s: ControlState?, model: C
             }
             val front = (model.pending[ControlKey.AIRFLOW] as? Setting.Airflow)?.front ?: s.airflowFront
             Text("Airflow", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 12.dp))
-            Choice(listOf("Front", "Back"), when (front) { true -> "Front"; false -> "Back"; null -> null }, s.usable) {
+            Choice(listOf("Front", "Back"), when (front) { true -> "Front"; false -> "Back"; null -> null }, model.usable) {
                 model.send(ControlKey.AIRFLOW, Setting.Airflow(it == "Front"))
             }
             model.failures[ControlKey.AIRFLOW]?.let { Problem(it) }
@@ -151,8 +149,8 @@ private fun FanCard(now: NowData?, texts: CardTexts?, s: ControlState?, model: C
         Head(Icons.Rounded.Speed, "Fan speed", texts?.fan, model, ControlKey.FAN,
             wanted = dragged?.toString() ?: (model.pending[ControlKey.FAN] as? Setting.Fan)?.let { levelText(it.speed) })
         if (s != null) {
-            StepButton(Icons.Rounded.Remove, "Slower", s.usable) { step(-1) }
-            StepButton(Icons.Rounded.Add, "Faster", s.usable) { step(+1) }
+            StepButton(Icons.Rounded.Remove, "Slower", model.usable) { step(-1) }
+            StepButton(Icons.Rounded.Add, "Faster", model.usable) { step(+1) }
         }
     }
 }
@@ -177,7 +175,7 @@ private fun NightCard(texts: CardTexts?, s: ControlState?, model: ControlModel, 
         if (s != null) Switch(
             checked = wanted ?: (s.night == true),
             onCheckedChange = { model.send(ControlKey.NIGHT, Setting.Night(it)) },
-            enabled = s.usable,
+            enabled = model.usable,
             modifier = Modifier.semantics { contentDescription = "Night mode" },
         )
     }
@@ -199,7 +197,7 @@ private fun HumidifierCard(now: NowData?, texts: CardTexts?, s: ControlState?, m
 
     Pill(expanded, onToggle, details = {
         if (s != null) {
-            Choice(listOf("Off", "Auto", "Manual"), if (!on) "Off" else if (shown == Level.Auto) "Auto" else "Manual", s.usable) {
+            Choice(listOf("Off", "Auto", "Manual"), if (!on) "Off" else if (shown == Level.Auto) "Auto" else "Manual", model.usable) {
                 when (it) {
                     "Off" -> model.send(ControlKey.HUMIDIFIER, Setting.Humidifier(false))
                     "Auto" -> send(Level.Auto)
@@ -208,17 +206,18 @@ private fun HumidifierCard(now: NowData?, texts: CardTexts?, s: ControlState?, m
             }
             AnimatedVisibility(on && shown != Level.Auto) {
                 Column {
+                    val target = dragged ?: (shown as? Level.Fixed)?.value ?: 30
                     Slider(
-                        value = (dragged ?: (shown as? Level.Fixed)?.value ?: 30).toFloat(),
+                        value = target.toFloat(),
                         onValueChange = { dragged = (it / 5).roundToInt() * 5 },
                         onValueChangeFinished = {
                             dragged?.takeIf { Level.Fixed(it) != shown }?.let { send(Level.Fixed(it)) }
                             dragged = null
                         },
-                        enabled = s.usable,
+                        enabled = model.usable,
                         valueRange = 30f..70f,
                         steps = 7,
-                        modifier = Modifier.semantics { contentDescription = "Target humidity" },
+                        modifier = Modifier.semantics { contentDescription = "Target humidity"; stateDescription = "$target%" },
                     )
                     Ends("30%", "70%")
                 }
@@ -238,8 +237,8 @@ private fun HumidifierCard(now: NowData?, texts: CardTexts?, s: ControlState?, m
                 else -> null
             })
         if (s != null) {
-            StepButton(Icons.Rounded.Remove, "Lower target", s.usable) { step(-1) }
-            StepButton(Icons.Rounded.Add, "Higher target", s.usable) { step(+1) }
+            StepButton(Icons.Rounded.Remove, "Lower target", model.usable) { step(-1) }
+            StepButton(Icons.Rounded.Add, "Higher target", model.usable) { step(+1) }
         }
     }
 }
@@ -262,8 +261,8 @@ private fun OscillationCard(texts: CardTexts?, s: ControlState?, model: ControlM
     Pill(expanded, onToggle, details = {
         if (s != null) {
             SegmentedChoice(PRESETS, shown.takeIf { !custom }, { oscillationText(it) }, { it?.let(::send) },
-                Modifier.padding(top = 10.dp), s.usable)
-            Choice(listOf("Breeze", "Custom"), if (custom) "Custom" else if (shown == Oscillation.Breeze) "Breeze" else null, s.usable) {
+                Modifier.padding(top = 10.dp), model.usable)
+            Choice(listOf("Breeze", "Custom"), if (custom) "Custom" else if (shown == Oscillation.Breeze) "Breeze" else null, model.usable) {
                 if (it == "Custom") customOpen = true else send(Oscillation.Breeze)
             }
             AnimatedVisibility(custom) {
@@ -276,7 +275,7 @@ private fun OscillationCard(texts: CardTexts?, s: ControlState?, model: ControlM
                             dragged?.let { customRange(it.start, it.endInclusive) }?.takeIf { it != shown }?.let(::send)
                             dragged = null
                         },
-                        enabled = s.usable,
+                        enabled = model.usable,
                         valueRange = 5f..355f,
                         steps = 34,
                         modifier = Modifier.semantics { contentDescription = "Oscillation range" },
@@ -291,7 +290,7 @@ private fun OscillationCard(texts: CardTexts?, s: ControlState?, model: ControlM
         if (s != null) Switch(
             checked = shown != null && shown != Oscillation.Off,
             onCheckedChange = { send(if (it) model.control.lastOscillation else Oscillation.Off) },
-            enabled = s.usable,
+            enabled = model.usable,
             modifier = Modifier.semantics { contentDescription = "Oscillation" },
         )
     }
@@ -306,24 +305,28 @@ private fun TimerCard(s: ControlState, model: ControlModel, expanded: Boolean, o
     fun send(minutes: Int) = model.send(ControlKey.TIMER, Setting.Timer(minutes))
 
     Pill(expanded, onToggle, details = {
+        val index = dragged ?: timerIndex(shown)
         Slider(
-            value = (dragged ?: timerIndex(shown)).toFloat(),
+            value = index.toFloat(),
             onValueChange = { dragged = it.roundToInt() },
             onValueChangeFinished = {
                 dragged?.takeIf { it != timerIndex(shown) }?.let { send(TIMER_STEPS[it]) }
                 dragged = null
             },
-            enabled = s.usable,
+            enabled = model.usable,
             valueRange = 0f..TIMER_STEPS.lastIndex.toFloat(),
             steps = TIMER_STEPS.size - 2,
-            modifier = Modifier.padding(top = 10.dp).semantics { contentDescription = "Sleep timer" },
+            modifier = Modifier.padding(top = 10.dp).semantics {
+                contentDescription = "Sleep timer"
+                stateDescription = timerText(TIMER_STEPS[index])   // the default is a percentage
+            },
         )
         Ends("Off", timerText(TIMER_STEPS.last()))
         About("The purifier turns itself off when the time is up.")
     }) {
         Head(Icons.Rounded.Timer, "Sleep timer", timerText(s.timerMinutes), model, ControlKey.TIMER,
             wanted = dragged?.let { timerText(TIMER_STEPS[it]) } ?: pending?.let(::timerText))
-        if ((s.timerMinutes ?: 0) > 0) TextButton(onClick = { send(0) }, enabled = s.usable) { Text("Turn off") }
+        if ((s.timerMinutes ?: 0) > 0) TextButton(onClick = { send(0) }, enabled = model.usable) { Text("Turn off") }
     }
 }
 

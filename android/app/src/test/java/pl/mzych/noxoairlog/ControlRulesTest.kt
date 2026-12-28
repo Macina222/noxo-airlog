@@ -46,9 +46,12 @@ class ControlRulesTest {
     }
 
     @Test fun fanDragStopsAtFourInNightMode() {
-        assertEquals(FanChoice(4, true), fanDrag(8, night = true))
-        assertEquals(FanChoice(4, false), fanDrag(4, night = true))
-        assertEquals(FanChoice(8, false), fanDrag(8, night = false))
+        assertEquals(FanChoice(4, true), fanDrag(Fixed(3), 8, night = true))
+        assertEquals(FanChoice(4, false), fanDrag(Fixed(3), 4, night = true))
+        assertEquals(FanChoice(8, false), fanDrag(Fixed(3), 8, night = false))
+        // Asked for more than 7: 4 would slow it down.
+        assertEquals(FanChoice(null, true), fanDrag(Fixed(7), 8, night = true))
+        assertEquals(FanChoice(2, false), fanDrag(Fixed(7), 2, night = true))
     }
 
     @Test fun humiditySteps() {

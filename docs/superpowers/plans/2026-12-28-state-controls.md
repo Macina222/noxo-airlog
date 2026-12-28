@@ -165,7 +165,7 @@ class PurifierControl internal constructor(prefs, collectorUrl, demo, private va
     oscillation off while the state says `Breeze` → `Breeze`; `Range(5, 355)` survives a new `PurifierControl` on the same preferences
 - [ ] **Step 3:** run `ControlTest`. Expected: does not compile, then the new tests fail.
 - [ ] **Step 4:** implement. Save each last choice as `setting.toJson().toString()` under `last_fan`, `last_humidity`,
-  `last_oscillation`, and read it with `parseControlState`. The last pairing id is a field, not a preference.
+  `last_oscillation`, and read it with `parseControlState`. The last pairing id is a preference too, so that it survives a rotation (changed after the final review).
 - [ ] **Step 5:** run `ControlTest`. Expected: all pass. Commit `app: airflow, paired phones and last choices in the control client`.
 
 ### Task 3: Rules and texts

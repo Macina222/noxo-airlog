@@ -1,8 +1,10 @@
 package pl.mzych.noxoairlog
 
+import java.util.concurrent.CountDownLatch
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -94,5 +96,46 @@ class PairingTest : CollectorTest() {
         val asked = requests.size
         delay(100)
         assertEquals(asked, requests.size)
+    }
+
+    /** Rotating the phone makes a new PurifierControl while the sheet is open. */
+    @Test fun rotationReplacesThisPhonesPairing() = runBlocking {
+        flow.start(CODE)
+        PairingFlow(newControl()).start(CODE)
+        assertEquals("p1", JSONObject(requests.last().body).getString("id"))
+    }
+
+    /** "Use a code" before the remote's start has answered: the collector already counts it as a pairing. */
+    @Test fun switchingToTheCodeWaitsForTheInterruptedStart() = runBlocking {
+        val go = CountDownLatch(1)
+        duringRequest = { if (requests.size == 1) go.await() }
+        val remote = launch { flow.start(REMOTE) }
+        while (requests.isEmpty()) delay(5)
+        remote.cancel()
+        val code = launch { flow.start(CODE) }
+        delay(100)
+        go.countDown()
+        code.join()
+        assertEquals("p1", JSONObject(requests.last().body).getString("id"))
+        assertEquals(CODE, (flow.step as PairStep.Waiting).method)
+    }
+
+    @Test fun lateFailureOfTheRemoteDoesNotReplaceTheCode() = runBlocking {
+        val asked = CountDownLatch(1)
+        val go = CountDownLatch(1)
+        val before = respond
+        respond = { r ->
+            if ("method" in r.body) before(r)
+            else { asked.countDown(); go.await(); 410 to """{"error": "pairing expired, start again"}""" }
+        }
+        val remote = launch { flow.start(REMOTE) }
+        while (asked.count > 0) delay(5)
+        remote.cancel()
+        val code = launch { flow.start(CODE) }
+        delay(50)
+        go.countDown()
+        remote.join()
+        code.join()
+        assertEquals(CODE, (flow.step as? PairStep.Waiting)?.method)
     }
 }

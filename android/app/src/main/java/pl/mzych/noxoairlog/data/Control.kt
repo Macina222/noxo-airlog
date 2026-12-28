@@ -8,6 +8,10 @@ import java.net.HttpURLConnection
 import java.net.InetAddress
 import java.net.URL
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONException
@@ -145,6 +149,8 @@ class ControlException(val problem: ControlProblem, message: String) : Exception
 internal const val CONTROL_PREFS = "control"
 private const val KEY = "key"
 private const val DECLINED = "pairing_declined"
+/** This phone's last started pairing: a new one replaces it, instead of waiting until it runs out. */
+private const val PAIRING = "pairing"
 private const val LAST_FAN = "last_fan"
 private const val LAST_HUMIDITY = "last_humidity"
 private const val LAST_OSCILLATION = "last_oscillation"
@@ -161,9 +167,6 @@ class PurifierControl internal constructor(
         { AppSettings.collectorUrl }, { AppSettings.demoMode }, Build.MODEL,
     )
 
-    /** This phone's last started pairing: a new one replaces it, instead of waiting until it runs out. */
-    private var lastPairing: String? = null
-
     suspend fun fetch(): ControlInfo = request("/api/control") { _, json ->
         ControlInfo(
             supported = json.getBoolean("supported"),
@@ -178,10 +181,13 @@ class PurifierControl internal constructor(
         parseControlState(json.getJSONObject("state"))
     }
 
-    suspend fun startPairing(method: PairMethod): Pairing {
-        val body = JSONObject().put("method", method.name.lowercase()).put("name", phoneName).putOpt("id", lastPairing)
-        return request("/api/pair", body) { _, json -> Pairing(json.getString("id"), json.getInt("expires_in")) }
-            .also { lastPairing = it.id }
+    suspend fun startPairing(method: PairMethod): Pairing = oneStart.withLock {
+        val body = JSONObject().put("method", method.name.lowercase()).put("name", phoneName)
+            .putOpt("id", prefs.getString(PAIRING, null))
+        request("/api/pair", body) { _, json ->
+            // Saved here, so also when the caller is gone: the collector has started it anyway.
+            Pairing(json.getString("id"), json.getInt("expires_in")).also { prefs.edit().putString(PAIRING, it.id).apply() }
+        }
     }
 
     /** true = paired and the key is saved; false = night mode was not pressed on the remote yet, ask again. */
@@ -228,7 +234,7 @@ class PurifierControl internal constructor(
         if (keep != null) prefs.edit().putString(name, keep.toJson().toString()).apply()
     }
 
-    private suspend fun <T> request(path: String, body: JSONObject? = null, read: (Int, JSONObject) -> T): T =
+    private suspend fun <T> request(path: String, body: JSONObject? = null, read: (Int, JSONObject) -> T): T = try {
         withContext(Dispatchers.IO) {
             if (demo()) throw ControlException(ControlProblem.DEMO, "Demo mode has no purifier to control")
             val key = prefs.getString(KEY, null)
@@ -249,6 +255,11 @@ class PurifierControl internal constructor(
                 throw ControlException(ControlProblem.FAILED, "Unexpected answer from the collector")
             }
         }
+    } catch (e: ControlException) {
+        // A cancelled request still ends with its own error, and nobody waits for that one any more.
+        currentCoroutineContext().ensureActive()
+        throw e
+    }
 
     private fun exchange(url: URL, key: String?, body: JSONObject?): Pair<Int, String> {
         // api.py refuses other addresses too, but by then the key has crossed the network unencrypted.
@@ -275,6 +286,9 @@ class PurifierControl internal constructor(
         }
     }
 }
+
+/** For the whole app: after a rotation the new sheet has to wait for the id of the start before it. */
+private val oneStart = Mutex()
 
 private fun parsePhones(json: JSONObject): List<PairedPhone> {
     val phones = json.getJSONArray("phones")
