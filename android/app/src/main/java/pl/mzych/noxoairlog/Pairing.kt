@@ -1,20 +1,39 @@
 package pl.mzych.noxoairlog
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.CompareArrows
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Air
+import androidx.compose.material.icons.rounded.Bedtime
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.PowerSettingsNew
+import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.SettingsRemote
+import androidx.compose.material.icons.rounded.SwapHoriz
+import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.material.icons.rounded.WaterDrop
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -39,8 +58,17 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -146,6 +174,7 @@ fun PairSheet(model: ControlModel, onClose: () -> Unit) {
     LaunchedEffect(step == PairStep.Paired) {
         if (step == PairStep.Paired) {
             model.paired()
+            delay(1_500)   // time to see that it worked
             sheet.hide()
             onClose()
         }
@@ -161,8 +190,13 @@ fun PairSheet(model: ControlModel, onClose: () -> Unit) {
                 PairStep.Starting -> LoadingIndicator(Modifier.size(48.dp).align(Alignment.CenterHorizontally))
                 is PairStep.Waiting -> {
                     if (step.method == PairMethod.REMOTE) {
-                        Text("Press night mode on the purifier's remote, once.", style = MaterialTheme.typography.titleMedium)
-                        Text("Night mode goes back to how it was by itself.", style = MaterialTheme.typography.bodyMedium)
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                            Remote()
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text("Press night mode on the purifier's remote, once.", style = MaterialTheme.typography.titleMedium)
+                                Text("Night mode goes back to how it was by itself.", style = MaterialTheme.typography.bodyMedium)
+                            }
+                        }
                     } else CodeEntry(step.problem, flow::enter)
                     TimeLeft(step.endsAt, onOver = { if (step.method == PairMethod.CODE) flow.expire() })
                 }
@@ -173,11 +207,67 @@ fun PairSheet(model: ControlModel, onClose: () -> Unit) {
                         modifier = Modifier.fillMaxWidth(),
                     ) { Text(if (step.useRemote) "Use the remote" else "Try again") }
                 }
-                PairStep.Paired -> Text("Paired. You can control the purifier now.", style = MaterialTheme.typography.titleMedium)
+                PairStep.Paired -> PairedCheck()
             }
             if (method == PairMethod.REMOTE && step != PairStep.Paired) {
                 TextButton(onClick = { method = PairMethod.CODE }) { Text("No remote? Use a code") }
             }
+        }
+    }
+}
+
+@Composable
+private fun PairedCheck() {
+    val scale = remember { Animatable(0.4f) }
+    LaunchedEffect(Unit) { scale.animateTo(1f, spring(Spring.DampingRatioMediumBouncy)) }
+    Column(
+        Modifier.fillMaxWidth().padding(vertical = 24.dp),
+        Arrangement.spacedBy(16.dp),
+        Alignment.CenterHorizontally,
+    ) {
+        Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(96.dp).scale(scale.value))
+        Text("Paired. You can control the purifier now.", style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center,
+            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+    }
+}
+
+/** A simple drawing of the remote with the button to press marked. */
+@Composable
+private fun Remote() {
+    val c = MaterialTheme.colorScheme
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = c.surfaceContainerHighest,
+        border = BorderStroke(1.dp, c.outlineVariant),
+        modifier = Modifier.clearAndSetSemantics { contentDescription = "Remote: night mode is the bottom right button, with a moon" },
+    ) {
+        Column(Modifier.padding(start = 10.dp, end = 10.dp, top = 12.dp, bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            RemoteRow { RemoteButton(Icons.Rounded.PowerSettingsNew); RemoteButton(Icons.Rounded.Info) }
+            RemoteRow { RemoteButton(Icons.Rounded.Air); RemoteButton(Icons.Rounded.WaterDrop) }
+            RemoteRow { repeat(2) { RemoteButton(Icons.Rounded.Add, Icons.Rounded.Remove) } }
+            RemoteRow { RemoteButton(Icons.Rounded.SwapHoriz); RemoteButton(Icons.AutoMirrored.Rounded.CompareArrows) }
+            RemoteRow { RemoteButton(Icons.Rounded.Timer); RemoteButton(Icons.Rounded.Bedtime, marked = true) }
+        }
+    }
+}
+
+@Composable
+private fun RemoteRow(buttons: @Composable RowScope.() -> Unit) =
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), content = buttons)
+
+/** Two [icons] = the long + and − button. */
+@Composable
+private fun RemoteButton(vararg icons: ImageVector, marked: Boolean = false) {
+    val c = MaterialTheme.colorScheme
+    Surface(
+        shape = CircleShape,
+        color = if (marked) c.primary else Color.Transparent,
+        contentColor = if (marked) c.onPrimary else c.onSurfaceVariant.copy(alpha = 0.6f),
+        border = if (marked) null else BorderStroke(1.dp, c.outlineVariant),
+    ) {
+        Column(Modifier.width(28.dp).height(28.dp * icons.size), Arrangement.SpaceEvenly, Alignment.CenterHorizontally) {
+            icons.forEach { Icon(it, contentDescription = null, modifier = Modifier.size(if (marked) 18.dp else 14.dp)) }
         }
     }
 }
