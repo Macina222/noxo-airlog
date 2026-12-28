@@ -75,13 +75,22 @@ class ControlModel(val control: PurifierControl, private val scope: CoroutineSco
     suspend fun refresh() = oneRequest.withLock {
         try {
             info = control.fetch()
-            info = control.syncAlarm(info!!)
             problem = null
+            syncAlarm()
         } catch (e: ControlException) {
             info = null
             problem = e
         }
         declined = control.pairingDeclined
+    }
+
+    /** When this fails, nothing else has to: the next refresh sends the alarm again. */
+    private suspend fun syncAlarm() {
+        try {
+            info = control.syncAlarm(info!!)
+        } catch (e: ControlException) {
+            if (e.problem == ControlProblem.NOT_PAIRED) unpaired()
+        }
     }
 
     private var declined by mutableStateOf(control.pairingDeclined)
@@ -164,7 +173,7 @@ class ControlModel(val control: PurifierControl, private val scope: CoroutineSco
         val before = info ?: return@withLock "The collector can't be reached."
         try {
             info = request(before)
-            info = control.syncAlarm(info!!)
+            syncAlarm()
             null
         } catch (e: ControlException) {
             if (e.problem == ControlProblem.NOT_PAIRED) unpaired()

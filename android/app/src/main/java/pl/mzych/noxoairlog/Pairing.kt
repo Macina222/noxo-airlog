@@ -114,7 +114,7 @@ class PairingFlow(private val control: PurifierControl, private val pollMs: Long
         control.finishPairing(id)
     } catch (e: ControlException) {
         // The press may still come: the phone changed networks, or Tailscale is waking up.
-        if (e.problem != ControlProblem.COLLECTOR_AWAY || System.currentTimeMillis() >= endsAt) throw e
+        if (!e.away || System.currentTimeMillis() >= endsAt) throw e
         false
     }
 
@@ -123,7 +123,7 @@ class PairingFlow(private val control: PurifierControl, private val pollMs: Long
         try {
             if (control.finishPairing(id, code)) step = PairStep.Paired
         } catch (e: ControlException) {
-            if (e.problem == ControlProblem.REFUSED || e.problem == ControlProblem.COLLECTOR_AWAY) {
+            if (e.problem == ControlProblem.REFUSED || e.away) {
                 step = waiting.copy(problem = controlMessage(e))
             } else fail(waiting.method, e)
         }
@@ -136,8 +136,10 @@ class PairingFlow(private val control: PurifierControl, private val pollMs: Long
     }
 
     private fun fail(method: PairMethod, e: ControlException) {
-        step = PairStep.Failed(method, controlMessage(e), useRemote = e.problem == ControlProblem.TOO_MANY)
+        step = PairStep.Failed(method, controlMessage(e), useRemote = e.problem == ControlProblem.TOO_MANY && method == PairMethod.CODE)
     }
+
+    private val ControlException.away get() = problem == ControlProblem.COLLECTOR_AWAY || problem == ControlProblem.NO_TAILSCALE
 }
 
 /** Top of State on a phone that could be paired. */

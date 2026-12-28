@@ -250,6 +250,33 @@ class TankQuestionTest(unittest.TestCase):
             notify.run_once(cfg)
         self.assertEqual(len(sent), 1)
         self.assertEqual(sent[0][-1], "noxoairlog://state")
+
+
+class NewPhoneTest(unittest.TestCase):
+    """notify.rule_new_phone: every pairing is told, so nobody can pair unnoticed."""
+    def test_each_new_phone_is_told_once(self):
+        phones, sent = [{"sha": "a" * 64, "name": "Old", "paired": 1}], []
+        cfg = {"enabled": {"new_phone": True}, "quiet_hours": [0, 24]}   # also at night
+        with tempfile.TemporaryDirectory() as d, \
+                mock.patch.object(notify, "STATE_FILE", Path(d) / "state.json"), \
+                mock.patch.object(notify, "_load_keys", side_effect=lambda: list(phones)), \
+                mock.patch.object(notify, "evaluate", side_effect=lambda c, s, n: [("new_phone", notify.rule_new_phone(s))]), \
+                mock.patch.object(notify, "send", side_effect=lambda *a: sent.append(a[1])):
+            notify.run_once(cfg)
+            self.assertEqual(sent, [])   # paired before this rule was there
+            for name in ("Pixel", "Xperia"):
+                phones.append({"sha": name.ljust(64, "x"), "name": name, "paired": 2})
+                for _ in range(3):
+                    notify.run_once(cfg)
+            phones.pop(0)
+            notify.run_once(cfg)
+        self.assertEqual(sent, [f"New phone can control the purifier: {n}" for n in ("Pixel", "Xperia")])
+
+    def test_unreadable_list_is_left_out(self):
+        with mock.patch.object(notify, "_load_keys", side_effect=api.control.ControlError(500, "x")):
+            self.assertIsNone(notify.rule_new_phone({}))
+
+
 class PassToLoggerTest(unittest.TestCase):
     """/api/control, /api/pair and /api/phones: only over Tailscale, passed on to the server in logger.py."""
     def serve(self, handler):

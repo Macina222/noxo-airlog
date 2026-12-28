@@ -28,6 +28,8 @@ CONTROLLED = {"358K"}   # models whose commands were tried on a real purifier (b
 CONFIRM_S = 5
 COMMANDS_PER_MIN = 30
 REMOTE_S = 60
+REMOTE_STARTS = 5       # per REMOTE_STARTS_S: otherwise any device on Tailscale could wait all day for an ordinary press
+REMOTE_STARTS_S = 60 * 60
 CODE_S = 120
 CLAIM_S = 30            # time to collect the key after the press
 CODE_TRIES = 5
@@ -145,13 +147,17 @@ def _sha(key: str) -> str:
 
 
 def _load_keys() -> list[dict]:
+    """ControlError 500 when the file can't be read: as an empty list it would unpair the phones, and pairing would erase them."""
     try:
         with open(KEYS_FILE) as f:
             keys = json.load(f)
-    except (OSError, ValueError):
+        if not isinstance(keys, list):
+            raise ValueError("wrong contents")
+    except FileNotFoundError:
         return []
-    if not isinstance(keys, list):
-        return []
+    except (OSError, ValueError) as e:
+        print(f"{KEYS_FILE} can't be read: {e}", flush=True)
+        raise ControlError(500, "the list of paired phones can't be read, see the logger's log") from None
     return [k for k in keys if isinstance(k, dict) and isinstance(k.get("sha"), str) and isinstance(k.get("name"), str)
             and isinstance(k.get("paired"), int)]
 
@@ -189,9 +195,11 @@ class Control:
         self._publish, self._connected = publish, connected
         self._cond = threading.Condition()   # guards everything below
         self._state: dict = {}
+        self._timer_at = 0.0                 # when the sleep timer had the value in _state
         self._seq = 0                        # state messages received
         self._sent: deque = deque()          # times of the last commands
         self._wrong: deque = deque()         # times of the last wrong codes
+        self._remote_starts: deque = deque()  # times of the last pairings with the remote
         self._pairing: dict | None = None
         self._one_command = threading.Lock()
         self.schedules = None                # schedules.py, set by logger.py
@@ -210,6 +218,8 @@ class Control:
         restore = None
         with self._cond:
             before = self._state.get("nmod")
+            if new.get("sltm", self._state.get("sltm")) != self._state.get("sltm"):
+                self._timer_at = time.monotonic()
             self._state.update(new)
             self._seq += 1
             p = self._pairing
@@ -222,6 +232,11 @@ class Control:
             self._cond.notify_all()
         if restore is not None:
             self._send({"nmod": restore})
+
+    def forget_state(self) -> None:
+        """The connection was lost: what changes until the next CURRENT-STATE is not known."""
+        with self._cond:
+            self._state.clear()
 
     def _send(self, data: dict) -> None:
         self._publish({"msg": "STATE-SET", "time": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
@@ -244,14 +259,21 @@ class Control:
     def state(self) -> dict | None:
         """None = the purifier is not connected, or its state is not known yet."""
         with self._cond:
-            return app_state(self._state) if self._connected() and "fpwr" in self._state else None
+            return self._app_state() if self._connected() and "fpwr" in self._state else None
+
+    def _app_state(self) -> dict:
+        """app_state with the sleep timer as it is now: the purifier does not have to report every minute of it."""
+        s = app_state(self._state)
+        if s["timer"]:
+            s["timer"] = max(0, s["timer"] - int((time.monotonic() - self._timer_at) // 60))
+        return s
 
     def info(self, key: str) -> dict:
         paired = self.paired(key)
-        out = {"supported": self.supported, "connected": self._connected(), "paired": paired}
+        out = {"supported": self.supported, "connected": self.state() is not None, "paired": paired}
         if paired:
             with self._cond:
-                out["state"] = app_state(self._state)
+                out["state"] = self._app_state()
             if self.schedules:
                 out.update(self.schedules.info(self.phone_id(key)))
         return out
@@ -276,13 +298,15 @@ class Control:
             self._check_connected()
             with self._cond:
                 if _matches(self._state, data) and data.get("sltm", "OFF") == "OFF":
-                    return app_state(self._state)
+                    return self._app_state()
                 seq = self._seq
             self._send(data)
             with self._cond:
                 if not self._cond.wait_for(lambda: self._seq > seq and _matches(self._state, data), CONFIRM_S):
                     raise ControlError(504, "the purifier did not confirm the change")
-                return app_state(self._state)
+                if "sltm" in data:   # also when it had the same value before
+                    self._timer_at = time.monotonic()
+                return self._app_state()
         finally:
             self._one_command.release()
 
@@ -291,7 +315,7 @@ class Control:
             raise ControlError(400, "control is not supported for this purifier model")
 
     def _check_connected(self) -> None:
-        if not self._connected():
+        if self.state() is None:
             raise ControlError(503, "the purifier is not connected")
 
     @staticmethod
@@ -328,6 +352,10 @@ class Control:
             if method == "remote":
                 if self._state.get("fpwr") != "ON":
                     raise ControlError(409, "the purifier is off, turn it on first")
+                self._drop_old(self._remote_starts, REMOTE_STARTS_S)
+                if len(self._remote_starts) >= REMOTE_STARTS:
+                    raise ControlError(429, "too many tries with the remote, use a code or try again in an hour")
+                self._remote_starts.append(time.monotonic())
             else:
                 self._check_tries()
                 code = f"{secrets.randbelow(10 ** 6):06d}"

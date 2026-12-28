@@ -127,7 +127,7 @@ fun cardTexts(d: NowData): CardTexts = CardTexts(
 
 fun controlMessage(e: ControlException): String = when (e.problem) {
     ControlProblem.COLLECTOR_AWAY -> "Can't reach the collector. Check that Tailscale is on."
-    ControlProblem.NO_TAILSCALE -> "Control works only over Tailscale. Set the collector's Tailscale address in Settings."
+    ControlProblem.NO_TAILSCALE -> "Control works only over Tailscale. Turn it on, and use the collector's Tailscale address in Settings."
     ControlProblem.PURIFIER_AWAY -> "The collector can't reach the purifier right now."
     ControlProblem.NOT_CONFIRMED -> "The purifier didn't confirm the change."
     ControlProblem.NOT_PAIRED -> "This phone is no longer paired."

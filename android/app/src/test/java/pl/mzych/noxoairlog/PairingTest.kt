@@ -87,6 +87,28 @@ class PairingTest : CollectorTest() {
         assertEquals(PairStep.Failed(CODE, "Too many wrong codes, try again in 15 minutes.", useRemote = true), flow.step)
     }
 
+    @Test fun tooManyTriesWithTheRemoteDoNotOfferTheRemote() = runBlocking {
+        status = 429
+        answer = """{"error": "too many tries with the remote, use a code or try again in an hour"}"""
+        flow.start(REMOTE)
+        assertEquals(PairStep.Failed(REMOTE, "Too many tries with the remote, use a code or try again in an hour.", useRemote = false), flow.step)
+    }
+
+    /** With Tailscale off the request is not sent at all (NO_TAILSCALE). */
+    @Test fun tailscaleOffForAMomentDoesNotEndThePairing() = runBlocking {
+        finish = mutableListOf(waiting)
+        val job = launch { flow.start(REMOTE) }
+        while (requests.size < 2) delay(5)
+        val good = url
+        url = "http://192.0.2.1:8000"
+        delay(100)
+        assertTrue(flow.step is PairStep.Waiting)
+        finish = mutableListOf(done)
+        url = good
+        job.join()
+        assertEquals(PairStep.Paired, flow.step)
+    }
+
     @Test fun closingTheSheetStopsAsking() = runBlocking {
         finish = mutableListOf(waiting)
         val job = launch { flow.start(REMOTE) }

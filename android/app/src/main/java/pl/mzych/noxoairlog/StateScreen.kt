@@ -94,6 +94,9 @@ fun StateScreen(
     RefreshControls(controls, visible, model.retryCount)
     var pairing by rememberSaveable { mutableStateOf(false) }
     if (pairing) PairSheet(controls, onClose = { pairing = false })
+    // Not in Schedules: the list goes away when a refresh fails, and what was typed would go with it.
+    var schedule by rememberSaveable(stateSaver = DRAFT) { mutableStateOf(null) }
+    schedule?.let { ScheduleSheet(it, controls, onChange = { new -> schedule = new }, onClose = { schedule = null }) }
     val data = model.data
     val error = model.error
     if (data == null && error != null) {
@@ -128,7 +131,7 @@ fun StateScreen(
 
             controls.schedules?.let {
                 SectionTitle("Schedules")
-                Schedules(it, controls)
+                Schedules(it, controls, onOpen = { s -> schedule = s })
             }
 
             SectionTitle("Maintenance")

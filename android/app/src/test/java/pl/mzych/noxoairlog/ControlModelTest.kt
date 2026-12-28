@@ -5,6 +5,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
+import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -19,6 +20,7 @@ import pl.mzych.noxoairlog.ControlKey.POWER
 import pl.mzych.noxoairlog.data.ControlProblem
 import pl.mzych.noxoairlog.data.Level.Fixed
 import pl.mzych.noxoairlog.data.QuickTile
+import pl.mzych.noxoairlog.data.Schedule
 import pl.mzych.noxoairlog.data.Setting
 
 class ControlModelTest : CollectorTest() {
@@ -126,6 +128,45 @@ class ControlModelTest : CollectorTest() {
         info = info.replace("\"connected\": true", "\"connected\": false")
         model.refresh()
         assertNull(model.state)
+    }
+
+    // ── a schedule that ends with the alarm ──
+
+    private fun withAlarmSchedule(json: String) = json.dropLast(1) +
+        """, "schedules": [{"id": "s1", "on": true, "days": [0], "start": "23:00", "end": "alarm", "fallback": "08:00", "settings": {"night": true}}], "alarm": 5}"""
+
+    /** The alarm is sent again at the next refresh; until then everything else works. */
+    @Test fun failedAlarmTakesNothingAway() {
+        info = withAlarmSchedule(info)
+        status = 500
+        test { model ->   // the first refresh already failed to send the alarm
+            assertEquals(1, sent.size)
+            assertNotNull(model.state)
+            assertEquals(1, model.schedules?.size)
+            assertNull(model.problem)
+        }
+    }
+
+    @Test fun refusedAlarmMeansNoLongerPaired() {
+        info = withAlarmSchedule(info)
+        status = 401
+        test { model ->
+            assertNull(model.state)
+            assertNull(model.schedules)
+        }
+    }
+
+    @Test fun savedScheduleIsNotAFailureWhenTheAlarmFails() = test { model ->
+        val saved = withAlarmSchedule("{}").replace("{, ", "{")
+        respond = { r -> if (r.line.startsWith("GET")) 200 to info else if ("save" in r.body) 200 to saved else 500 to "{}" }
+        assertNull(model.saveSchedule(Schedule()))
+        assertEquals(listOf("save", "alarm"), sent.map { JSONObject(it).keys().next() })
+        assertEquals(1, model.schedules?.size)
+    }
+
+    @Test fun alarmIsSentAgainWhenItCouldNotArrive() {
+        val again = ControlProblem.entries.filter { it.passes }
+        assertEquals(listOf(ControlProblem.NO_TAILSCALE, ControlProblem.COLLECTOR_AWAY, ControlProblem.PURIFIER_AWAY, ControlProblem.FAILED), again)
     }
 
     // ── the pairing card ──

@@ -24,6 +24,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from api import TANK_MERGE_S, build_events_payload, load_rows, read_battery, tank_events  # noqa: E402  (same directory on the phone)
+from control import ControlError, _load_keys  # noqa: E402
 
 HOME = Path.home()
 CONFIG_FILE = HOME / "notify_config.json"
@@ -48,6 +49,7 @@ DEFAULT_CONFIG = {
         "filter": True,
         "collector_power": True,
         "collector_stale": True,
+        "new_phone": True,
         "forecast_storm": True,
         "forecast_gusts": True,
         "forecast_smog": True,
@@ -56,7 +58,7 @@ DEFAULT_CONFIG = {
 }
 
 # Alerts that may break through quiet hours.
-QUIET_BYPASS = {"collector_power", "forecast_storm", "water_tank"}
+QUIET_BYPASS = {"collector_power", "forecast_storm", "water_tank", "new_phone"}
 
 SUSTAIN_MIN = 10      # pollutant must stay above the threshold this long to alert
 CLEAR_MIN = 15        # ...and below CLEAR_RATIO × threshold this long to re-arm
@@ -464,6 +466,26 @@ def rule_collector_power(state: dict, now: datetime, cfg: dict) -> dict | None:
     }
 
 
+def rule_new_phone(state: dict) -> dict | None:
+    """Someone else on Tailscale could have caught a press on the remote, so every pairing is told."""
+    try:
+        phones = {p["sha"][:12]: p["name"] for p in _load_keys()}
+    except ControlError:
+        return None
+    known = state.setdefault("_phones", list(phones))
+    new = [name for i, name in phones.items() if i not in known]
+    return {
+        "firing": bool(new),
+        "clear": True,   # the next phone is a new episode
+        "title": f"New phone can control the purifier: {', '.join(new)}",
+        "message": "Not you? Remove it in Noxo AirLog: Settings → Advanced → Paired phones.",
+        "priority": 4,
+        "tags": ["iphone"],
+        "recovery": None,
+        "on_sent": lambda: state.update(_phones=list(phones)),
+    }
+
+
 # ----------------------------------------------------------------------- engine
 
 def in_quiet_hours(cfg: dict, now: datetime) -> bool:
@@ -489,6 +511,7 @@ def evaluate(cfg: dict, state: dict, now: datetime) -> list[tuple[str, dict]]:
     results["filter"] = rule_filter(rows, now, cfg)
     results["collector_stale"] = rule_collector_stale(rows, now, cfg)
     results["collector_power"] = rule_collector_power(state, now, cfg)
+    results["new_phone"] = rule_new_phone(state)
 
     forecast_keys = ("forecast_storm", "forecast_gusts", "forecast_smog", "forecast_airing")
     if any(cfg["enabled"].get(k) for k in forecast_keys):

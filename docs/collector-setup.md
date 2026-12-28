@@ -154,7 +154,7 @@ charging.
 ## Notifications
 
 *Optional.* The collector can send notifications to your phone, even when the app is closed: water tank empty,
-"Water tank back in — filled?" after you put the tank back (tap it to answer in the app), pollution episodes, a good time to air the flat (quiet at night). Install the free **ntfy** app (F-Droid or
+"Water tank back in — filled?" after you put the tank back (tap it to answer in the app), pollution episodes, a new phone that can control the purifier, a good time to air the flat (quiet at night). Install the free **ntfy** app (F-Droid or
 Google Play), then on the collector:
 
 ```bash
@@ -223,6 +223,7 @@ settings, except for what you changed yourself in the meantime. The schedules ar
 Tap **Pair now** on State (or **Settings → Advanced → Paired phones → Pair this phone**), then:
 
 - **With the purifier's remote:** press night mode once within a minute. Night mode goes back to how it was by itself.
+  After 5 tries in an hour only the code works.
 - **Without it:** tap **No remote? Use a code** and type the 6-digit code. A collector phone shows it as a notification.
   On any collector you can also print it:
 

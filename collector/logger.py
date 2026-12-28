@@ -127,6 +127,8 @@ def on_connect(cl, ud, flags, rc, props=None):
 
 def on_disconnect(cl, ud, flags, rc, props=None):
     print(now(), "disconnected:", rc, flush=True)
+    if control:
+        control.forget_state()
 
 def on_message(cl, ud, msg):
     # An exception here would end only paho's network thread: the process would stay alive, saving nothing,
@@ -189,6 +191,8 @@ if __name__ == "__main__":
     cl.loop_start()
     while not stop:
         if cl.is_connected():
+            if control.state() is None:   # the answer to the request in on_connect was lost
+                cl.publish(f"{root}/{serial}/command", json.dumps({"msg": "REQUEST-CURRENT-STATE", "time": now()}))
             cl.publish(f"{root}/{serial}/command", json.dumps(
                 {"msg": "REQUEST-PRODUCT-ENVIRONMENT-CURRENT-SENSOR-DATA", "time": now()}))
             cl.publish(f"{root}/{serial}/command", json.dumps(

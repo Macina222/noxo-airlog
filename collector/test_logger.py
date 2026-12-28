@@ -62,6 +62,12 @@ class LoggerTest(unittest.TestCase):
         self.assertEqual(list(rows[0]), logger.COLS)
         self.assertEqual((rows[0]["temp_c"], rows[0]["fpwr"], rows[0]["faults"]), ("20.5", "OFF", ""))
 
+    def test_control_forgets_the_state_when_the_connection_is_lost(self):
+        with mock.patch.object(logger, "control") as control:
+            logger.on_disconnect(None, None, None, 7)
+            control.forget_state.assert_called_once_with()
+        logger.on_disconnect(None, None, None, 7)   # before control is there
+
     def test_control_gets_state_messages_only(self):
         with mock.patch.object(logger, "control") as control:
             logger.on_message(None, None, reading())

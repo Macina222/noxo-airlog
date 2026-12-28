@@ -77,20 +77,19 @@ import java.time.format.TextStyle
 import java.util.Locale
 import kotlin.math.roundToInt
 
-private val DRAFT = Saver<Schedule?, String>(
+/** For the open schedule in StateScreen. */
+internal val DRAFT = Saver<Schedule?, String>(
     save = { it?.toJson(0.0, 0.0)?.toString().orEmpty() },
     restore = { if (it.isEmpty()) null else parseSchedule(JSONObject(it)) },
 )
 
 /** The schedules on the State tab. The collector runs them; they can also be changed while the purifier is away. */
 @Composable
-fun Schedules(all: List<Schedule>, model: ControlModel) {
-    var editing by rememberSaveable(stateSaver = DRAFT) { mutableStateOf(null) }
-    editing?.let { ScheduleSheet(it, model, onChange = { new -> editing = new }, onClose = { editing = null }) }
-    all.forEach { ScheduleCard(it, model, onOpen = { editing = it }) }
+fun Schedules(all: List<Schedule>, model: ControlModel, onOpen: (Schedule) -> Unit) {
+    all.forEach { ScheduleCard(it, model, onOpen = { onOpen(it) }) }
     if (all.isEmpty()) Text("For example, night mode from 23:00 until your alarm. The collector runs schedules, so this phone can be off.",
         style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    FilledTonalButton(onClick = { editing = Schedule() }) {
+    FilledTonalButton(onClick = { onOpen(Schedule()) }) {
         Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.padding(end = 8.dp).size(18.dp))
         Text("Add schedule")
     }
@@ -134,7 +133,7 @@ private fun ScheduleCard(s: Schedule, model: ControlModel, onOpen: () -> Unit) {
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun ScheduleSheet(s: Schedule, model: ControlModel, onChange: (Schedule) -> Unit, onClose: () -> Unit) {
+internal fun ScheduleSheet(s: Schedule, model: ControlModel, onChange: (Schedule) -> Unit, onClose: () -> Unit) {
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
     var sending by remember { mutableStateOf(false) }

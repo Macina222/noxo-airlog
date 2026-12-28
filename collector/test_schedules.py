@@ -303,9 +303,26 @@ class RunTest(RunCase):
         for p in self.control.phones(other)["phones"]:
             if not p["this"]:
                 self.control.remove_phone(other, {"remove": p["id"]})
-        self.assertIsNone(self.control.info(other)["schedules"][0]["alarm_phone"])
+        shown = self.control.info(other)["schedules"][0]
+        self.assertEqual((shown["alarm_phone"], shown["next"][1]), (None, at(TUE, "09:00")))
         self.save(other, id=s["id"], end="alarm", fallback="09:00")
         self.assertEqual(self.control.info(other)["schedules"][0]["next"][1], at(TUE, "06:00"))
+
+    def test_alarm_of_a_removed_phone_does_not_end_it(self):
+        self.save(end="alarm", fallback="09:00")
+        self.alarm(at(TUE, "05:30"))
+        self.go(MON, "23:30")
+        os.remove(self.keys)
+        self.assertEqual(self.go(TUE, "05:30"), [])
+        self.assertEqual(self.go(TUE, "09:00"), [{"nmod": "OFF"}])
+
+    def test_unreadable_list_of_phones_does_not_stop_the_schedules(self):
+        self.save(end="alarm", fallback="09:00")
+        self.alarm(at(TUE, "05:30"))
+        self.go(MON, "23:30")
+        with open(self.keys, "w") as f:
+            f.write("x")
+        self.assertEqual(self.go(TUE, "05:30"), [{"nmod": "OFF"}])
 
     # ── requests ──
 
@@ -330,13 +347,15 @@ class RunTest(RunCase):
             self.save()
         self.fails(400, self.save)
 
-    def test_broken_file_starts_empty(self):
+    def test_broken_file_starts_empty_and_is_kept(self):
         for text in ("x", "[]", '{"schedules": 1}'):
             with open(schedules.FILE, "w") as f:
                 f.write(text)
             self.restart()
             self.assertEqual(self.control.info(self.key)["schedules"], [])
             self.assertTrue(self.save()["id"])
+            with open(schedules.FILE + ".broken") as f:
+                self.assertEqual(f.read(), text)
 
 
 if __name__ == "__main__":

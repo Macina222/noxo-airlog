@@ -134,7 +134,7 @@ class ControlRulesTest {
         fun of(p: ControlProblem) = controlMessage(ControlException(p, "the purifier is off, turn it on first"))
         val expected = mapOf(
             ControlProblem.COLLECTOR_AWAY to "Can't reach the collector. Check that Tailscale is on.",
-            ControlProblem.NO_TAILSCALE to "Control works only over Tailscale. Set the collector's Tailscale address in Settings.",
+            ControlProblem.NO_TAILSCALE to "Control works only over Tailscale. Turn it on, and use the collector's Tailscale address in Settings.",
             ControlProblem.PURIFIER_AWAY to "The collector can't reach the purifier right now.",
             ControlProblem.NOT_CONFIRMED to "The purifier didn't confirm the change.",
             ControlProblem.NOT_PAIRED to "This phone is no longer paired.",

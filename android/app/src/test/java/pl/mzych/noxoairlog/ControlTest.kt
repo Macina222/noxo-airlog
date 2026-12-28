@@ -17,6 +17,7 @@ import pl.mzych.noxoairlog.data.PairMethod
 import pl.mzych.noxoairlog.data.PairedPhone
 import pl.mzych.noxoairlog.data.Setting
 import pl.mzych.noxoairlog.data.isTailscale
+import pl.mzych.noxoairlog.data.onlyOverTailscale
 import pl.mzych.noxoairlog.data.parseControlState
 import pl.mzych.noxoairlog.data.toJson
 import java.io.File
@@ -165,6 +166,15 @@ class ControlTest : CollectorTest() {
         fun check(ip: String) = isTailscale(InetAddress.getByName(ip))
         for (ip in listOf("100.64.0.1", "100.127.255.254", "fd7a:115c:a1e0::1")) assertTrue(ip, check(ip))
         for (ip in listOf("100.63.0.1", "100.128.0.1", "192.168.1.5", "fd00::1")) assertFalse(ip, check(ip))
+    }
+
+    /** Mobile operators use 100.64.0.0/10 too, so with Tailscale off the key would go to a stranger's device. */
+    @Test fun tailscaleAddressCountsOnlyWhileThisPhoneIsInTailscale() {
+        fun check(to: String, vararg own: String) = onlyOverTailscale(InetAddress.getByName(to), own.map(InetAddress::getByName))
+        assertTrue(check("100.64.0.1", "10.0.0.7", "100.70.0.2", "fd7a:115c:a1e0::2"))
+        assertFalse(check("100.64.0.1", "100.70.0.2", "fd00::1"))
+        assertFalse(check("192.168.1.5", "fd7a:115c:a1e0::2"))
+        assertTrue(check("127.0.0.1"))   // nothing leaves the phone
     }
 
     @Test fun refusedKeyIsRemoved() {

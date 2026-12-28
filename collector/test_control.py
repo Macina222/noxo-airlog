@@ -175,6 +175,37 @@ class CommandTest(ControlCase):
         self.clock += 61
         self.assertTrue(self.set(night=True)["night"])
 
+    def test_after_a_connection_loss_the_old_state_does_not_count(self):
+        self.set(night=True)
+        self.control.forget_state()
+        self.assertFalse(self.control.info(self.key)["connected"])
+        self.fails(503, self.control.command, self.key, {"night": True})
+        self.fails(503, self.start, "remote")
+        self.purifier.sent.clear()
+        self.control.on_message({"msg": "CURRENT-STATE", "product-state": {**self.purifier.state, "nmod": "OFF"}})
+        self.assertTrue(self.set(night=True)["night"])
+        self.assertEqual(self.purifier.sent, [{"nmod": "ON"}])
+
+    def test_timer_counts_down_without_messages(self):
+        def left():
+            return self.control.info(self.key)["state"]["timer"]
+        self.set(timer=120)
+        self.clock += 90 * 60
+        self.assertEqual(left(), 29)
+        self.purifier.change({"nmod": "ON"}, "PRC")   # the same old value again
+        self.assertEqual(left(), 29)
+        self.purifier.change({"sltm": "0025"}, "NONE")
+        self.assertEqual(left(), 25)
+        self.clock += 60 * 60
+        self.assertEqual(left(), 0)
+        self.set(timer=0)
+        self.assertEqual(left(), 0)
+
+    def test_same_timer_again_starts_from_the_beginning(self):
+        self.set(timer=20)
+        self.clock += 10 * 60
+        self.assertEqual(self.set(timer=20)["timer"], 19)
+
     def test_other_models_are_refused(self):
         other = FakePurifier("438").control
         self.assertFalse(other.info(self.key)["supported"])
@@ -262,6 +293,34 @@ class PairingTest(ControlCase):
         self.fails(409, self.control.pair, {"method": "code", "id": "someone else"})
         self.control.pair({"method": "code", "id": pid})
         self.fails(410, self.control.pair, {"id": pid})
+
+    def test_remote_can_not_be_kept_waiting_for_a_press(self):
+        pid = None
+        for _ in range(control.REMOTE_STARTS):
+            pid = self.start("remote", id=pid)
+        self.assertIn("code", self.fails(429, self.control.pair, {"method": "remote", "id": pid}))
+        self.clock += control.REMOTE_S
+        self.paired_key()   # still possible
+        self.fails(429, self.start, "remote")
+        self.clock += control.REMOTE_STARTS_S
+        self.start("remote")
+
+    def test_unreadable_file_is_not_an_empty_one(self):
+        key = self.paired_key()
+        with open(self.keys) as f:
+            good = f.read()
+        for text in ("", "{}"):
+            with open(self.keys, "w") as f:
+                f.write(text)
+            self.fails(500, self.control.command, key, {"night": True})
+            self.fails(500, self.control.info, key)
+            self.fails(500, self.paired_key)
+            self.control._pairing = None
+            with open(self.keys) as f:
+                self.assertEqual(f.read(), text)
+        with open(self.keys, "w") as f:
+            f.write(good)
+        self.assertTrue(self.control.paired(key))
 
     def test_second_phone_keeps_the_first(self):
         first, second = self.paired_key(), self.paired_key()

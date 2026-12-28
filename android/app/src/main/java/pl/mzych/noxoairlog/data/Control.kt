@@ -6,7 +6,10 @@ import android.content.SharedPreferences
 import android.os.Build
 import java.io.IOException
 import java.net.HttpURLConnection
+import java.net.Inet6Address
 import java.net.InetAddress
+import java.net.NetworkInterface
+import java.net.Proxy
 import java.net.URL
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -134,8 +137,8 @@ data class PairedPhone(val id: String, val name: String, val pairedAt: Long, val
 
 enum class ControlProblem {
     NOT_PAIRED,          // pair (again)
-    NO_TAILSCALE,        // the collector's address is not a Tailscale one, or it sees this phone outside Tailscale
-    COLLECTOR_AWAY,      // no answer: Tailscale is off, or the collector is
+    NO_TAILSCALE,        // Tailscale is off on this phone, or the collector's address is not a Tailscale one
+    COLLECTOR_AWAY,      // no answer from the collector
     COLLECTOR_TOO_OLD,   // from before 2.0: hide control
     PURIFIER_AWAY,
     NOT_CONFIRMED,       // sent, but the purifier did not report the change
@@ -144,7 +147,10 @@ enum class ControlProblem {
     TOO_MANY,            // commands or wrong codes (the message says how long to wait)
     REFUSED,             // wrong value, or a wrong pairing code (the message has the tries left)
     DEMO,
-    FAILED,
+    FAILED;
+
+    /** May pass by itself: worth sending the same again later. PURIFIER_AWAY is also a logger that is restarting. */
+    val passes: Boolean get() = this == NO_TAILSCALE || this == COLLECTOR_AWAY || this == PURIFIER_AWAY || this == FAILED
 }
 
 /** [message] is the collector's own explanation when it sent one. */
@@ -287,10 +293,11 @@ class PurifierControl internal constructor(
 
     private fun exchange(url: URL, key: String?, body: JSONObject?): Pair<Int, String> {
         // api.py refuses other addresses too, but by then the key has crossed the network unencrypted.
-        if (!InetAddress.getAllByName(url.host).all(::isTailscale)) {
+        val own = NetworkInterface.getNetworkInterfaces()?.toList().orEmpty().flatMap { it.inetAddresses.toList() }
+        if (!InetAddress.getAllByName(url.host).all { onlyOverTailscale(it, own) }) {
             throw ControlException(ControlProblem.NO_TAILSCALE, "Control works only over Tailscale")
         }
-        val connection = url.openConnection() as HttpURLConnection
+        val connection = url.openConnection(Proxy.NO_PROXY) as HttpURLConnection   // a proxy would get the key
         connection.connectTimeout = 5_000
         connection.readTimeout = 16_000   // api.py waits up to 15 s for the logger
         connection.instanceFollowRedirects = false   // never take the key to another address
@@ -337,6 +344,16 @@ private fun problemFor(status: Int): ControlProblem = when (status) {
     504 -> ControlProblem.NOT_CONFIRMED
     else -> ControlProblem.FAILED
 }
+
+/**
+ * Does a request to [to] stay inside Tailscale? [own]: this phone's addresses. Mobile operators use 100.64.0.0/10 too, so
+ * the address alone says nothing while Tailscale is off; only Tailscale gives the phone one from its own IPv6 range.
+ */
+internal fun onlyOverTailscale(to: InetAddress, own: List<InetAddress>): Boolean =
+    to.isLoopbackAddress || isTailscale(to) && (own.any { it is Inet6Address && isTailscale(it) && !it.isLoopbackAddress } || EMULATOR)
+
+/** The emulator has no Tailscale: it uses the one on its computer. */
+private val EMULATOR = Build.HARDWARE == "ranchu"
 
 /** 100.64.0.0/10 or fd7a:115c:a1e0::/48. This device itself also counts: nothing leaves it. */
 internal fun isTailscale(address: InetAddress): Boolean {

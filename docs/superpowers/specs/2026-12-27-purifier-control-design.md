@@ -105,7 +105,8 @@ commands a minute · 503 purifier or logger away · 504 the purifier did not con
 
 **Confirmation.** One command at a time, sent with QoS 0: with QoS 1 `paho` would repeat it after a reconnect, long after the
 app said that it failed. After publishing, wait until every field that was sent has the wanted value in
-`STATE-CHANGE` or `CURRENT-STATE`. The timer counts down, so any running value confirms it. If the purifier already has the
+`STATE-CHANGE` or `CURRENT-STATE`. The timer counts down, so any running value confirms it. The collector counts the minutes since the last value
+itself, because it was not checked whether the purifier reports them. If the purifier already has the
 wanted values, answer 200 without sending; `oson=OION` (seen in the history) counts as on; a new timer is always sent. For a model other than PH04 (`358K`), `supported` is
 false and commands and pairing are refused with 400.
 
@@ -114,20 +115,24 @@ false and commands and pairing are refused with 400.
 1. **Remote:** the app starts pairing; the user presses night mode on the remote within 60 s. The logger accepts only a
    change of `nmod` whose `mode-reason` is the remote's (`PRC`), so MyDyson and AirLog cannot trigger it.
    The collector then switches night mode back itself, which also shows that control works. The purifier must be on;
-   if it is off, the answer is 409 with that reason.
+   if it is off, the answer is 409 with that reason. At most 5 starts an hour (429), otherwise any device on Tailscale could
+   wait all day for an ordinary press. `notify.py` sends a push about every new phone.
 2. **Code:** valid for 2 minutes. After 5 wrong codes, pairing by code pauses for 15 minutes; a new code gives no new tries,
    otherwise the code could be guessed by starting over and over. A Termux collector shows it as a notification
    (`termux-notification`, from the Termux:API package that the guide already installs). Every collector also keeps it in a
    private file until it is used or expires, and `python setup.py --code` prints it.
 
 One pairing runs at a time. The app can replace its own one, to go from the remote to the code: `{"method": "code", "id"}`. Each phone gets its own key of 32 random bytes. The collector stores only the SHA-256 of
-the keys, in `~/airlog_keys.json` (private file). Deleting it unpairs all phones; the guide says so.
+the keys, in `~/airlog_keys.json` (private file). Deleting it unpairs all phones; the guide says so. A file that can't
+be read answers 500 and is not written, because an empty list would unpair the phones.
 
 ### App (no screens yet)
 
 - `data/Control.kt`: requests for the table above and one error type per case the user can act on (pair again, turn on
   Tailscale, purifier away, not confirmed).
 - The key is stored in its own preferences file, not in `settings.xml`, which is the only file in the Google backup.
+- The key is sent only to a Tailscale address, and only while this phone has an address from Tailscale's own IPv6 range: mobile
+  operators use `100.64.0.0/10` too. The emulator, which uses its computer's Tailscale, is exempt.
 - A changed collector address keeps the key. A 401 removes it, so the app offers pairing again.
 - Demo mode never sends commands.
 - `/api/now` can be a minute behind, so the controls show the state from `/api/control`.

@@ -23,7 +23,8 @@ can end at the phone's alarm.
 - **Days** it starts on; it can end the next day.
 - **Start:** a time or sunset. **End:** a time, sunrise or the phone's alarm.
 - **Alarm:** the first alarm after the start counts when it is within 12 hours of the start, or before the fallback time. Without
-  such an alarm the schedule ends at the fallback time. The alarm belongs to the phone that saved the schedule.
+  such an alarm the schedule ends at the fallback time. The alarm belongs to the phone that saved the schedule,
+  and it stops counting when that phone is removed from the paired ones.
 - **Settings**, each one optional: power, night mode, fan, humidifier, oscillation. "Power off" goes alone, because fan and
   oscillation commands turn the purifier on.
 - Sunset and sunrise are for the home location in Settings, saved with the schedule.
@@ -42,6 +43,7 @@ can end at the phone's alarm.
 
 `collector/schedules.py`, a thread in `logger.py` that sends through `Control.apply`, the same path as commands from the app. All of
 it is in `~/airlog_schedules.json`: schedules, alarms, and the running periods with the earlier values, so a restart loses nothing.
+A file that can't be read is kept as `airlog_schedules.json.broken`.
 
 - `GET /api/control` also has `schedules` and `alarm` (the one this phone sent) for a paired phone. An older collector does not have
   them, so the app hides the section.

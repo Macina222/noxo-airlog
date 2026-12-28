@@ -2,6 +2,7 @@
 
 Design: docs/superpowers/specs/2026-12-28-schedules-design.md
 """
+import contextlib
 import json
 import os
 import re
@@ -140,7 +141,9 @@ class Schedules:
         except FileNotFoundError:
             pass
         except (OSError, ValueError) as e:
-            print("schedules can't be read, starting without them:", e, flush=True)
+            print(f"schedules can't be read, starting without them (kept as {FILE}.broken):", e, flush=True)
+            with contextlib.suppress(OSError):
+                os.replace(FILE, FILE + ".broken")   # the next save would write over it
 
     def start(self) -> None:
         def loop():
@@ -164,6 +167,7 @@ class Schedules:
 
     def _info(self, phone: str) -> dict:
         now, names = time.time(), self._control.phone_names()
+        self._drop_alarms(names)
         shown = []
         for s in self._data["schedules"]:
             active = self._active(s, now)
@@ -220,6 +224,10 @@ class Schedules:
             rang = old
         self._data["alarms"][phone] = [rang, t]
 
+    def _drop_alarms(self, names: dict) -> None:
+        """The alarm of a phone that is no longer paired does not end anything."""
+        self._data["alarms"] = {p: a for p, a in self._data["alarms"].items() if p in names}
+
     # ── periods ──
 
     def _period(self, s: dict, day: date) -> list[int] | None:
@@ -274,6 +282,8 @@ class Schedules:
     def _next(self, now: float, failed: set):
         """Brings the runs up to date and returns the next (run, group, command) to send, or None."""
         data, state = self._data, self._control.state()
+        with contextlib.suppress(ControlError):   # the list of phones can't be read: they still count
+            self._drop_alarms(self._control.phone_names())
         runs = data["runs"]
         by_id = {s["id"]: s for s in data["schedules"]}
         for run in runs:
