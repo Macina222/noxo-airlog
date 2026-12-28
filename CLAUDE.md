@@ -16,7 +16,7 @@ There is no linter config or packaging. Dependencies are installed by hand (see 
 ## Commands
 
 ```bash
-# Deploy the collector: scp logger.py, control.py, api.py, notify.py, setup.py, start.sh to the phone's ~/, then run ~/start.sh there
+# Deploy the collector: scp logger.py, control.py, schedules.py, api.py, notify.py, setup.py, start.sh to the phone's ~/, then run ~/start.sh there
 ./deploy.sh
 ```
 
@@ -24,7 +24,7 @@ There is no linter config or packaging. Dependencies are installed by hand (see 
 
 Off the phone (Raspberry Pi, Linux/Windows/macOS computer) the collector runs via `collector/run.py`: a stdlib supervisor that keeps `logger.py`, `api.py` and `notify.py` going (restart delays 10/10/30 s, logs in `<data dir>/logs`), and `--install` / `--uninstall` set up autostart (systemd user unit, Windows Task Scheduler, launchd; `--dry-run` prints the steps). The data folder is `$DYSON_DATA_DIR` (set by `run.py --data-dir`, default `~/DysonData`); `logger.py` falls back to `~/storage/shared/DysonData` when `~/storage/shared` exists (Termux), and `api.py`'s `CANDIDATES` list both. On non-Termux devices `read_battery` reads a Linux laptop battery from sysfs or reports "no battery on this collector".
 
-`deploy.sh` copies `logger.py`, `control.py`, `api.py`, `notify.py`, `setup.py` and `start.sh` to the phone, then runs `~/start.sh` there (which restarts all three loops). On the phone, `~/.termux/boot/start-dyson.sh` runs `start.sh` at boot. The old `dyson.sh` boot script was disabled (renamed `.disabled`) because it started a second `logger.py`: two MQTT clients with the same ID keep kicking each other off the purifier.
+`deploy.sh` copies `logger.py`, `control.py`, `schedules.py`, `api.py`, `notify.py`, `setup.py` and `start.sh` to the phone, then runs `~/start.sh` there (which restarts all three loops). On the phone, `~/.termux/boot/start-dyson.sh` runs `start.sh` at boot. The old `dyson.sh` boot script was disabled (renamed `.disabled`) because it started a second `logger.py`: two MQTT clients with the same ID keep kicking each other off the purifier.
 
 ## Releases
 
@@ -35,16 +35,16 @@ The release description is also the app's "What's changed" sheet (`WhatsChanged.
 Changelogs follow the 1.2 one: in English, for users (what they can do now, no code terms), one `- ` line per change, in up to two categories, `**What's new in X**` and `**Fixed in X**` (leave out an empty one). Always end by saying whether the collector must be updated; it must when `MIN_COLLECTOR_API` went up, and say so too when only a collector fix needs it:
 
 ```markdown
-**What's new in 1.3**
+**What's new in 2.1**
 - Charts: pick your own date range.
 
-**Fixed in 1.3**
+**Fixed in 2.1**
 - Old readings no longer look current.
 
 **Update your collector too** (see [Update the collector](https://github.com/Macina222/noxo-airlog/blob/main/docs/collector-setup.md#update-the-collector)): <why>.
 ```
 
-or, when it isn't needed: `Your collector needs no update if it already works with 1.2.` plus the same link for older versions.
+or, when it isn't needed: `Your collector needs no update if it already works with 2.0.` plus the same link for older versions.
 
 ## Data contract: `env.csv`
 
@@ -75,6 +75,7 @@ or, when it isn't needed: `Your collector needs no update if it already works wi
 - The tank events (water alerts < 30 min apart = one event; `TNKE` in it = refill without asking; only tank-out events get the "Water tank filled?" question, unanswered = refill, expires after 24 h): `tank_events` / `TANK_MERGE_S` in `collector/api.py` (used by `notify.py`'s `rule_tank_question`, push 5 min after the tank is back, click `noxoairlog://state`) ↔ `android/.../data/TankEvents.kt` (`tankEvents`, `pendingTankQuestion`; used by `Predictions.kt` and the State card).
 - The stale-data limit and advice: `STALE_MIN` / `rule_collector_stale` in `collector/notify.py` ↔ `data/DataAge.kt` and `DataAgeHeader` in `NowScreen.kt`
 - Purifier control: `command_data` / `app_state`, the list of phones and the error statuses in `collector/control.py` ↔ `Setting` / `ControlState` / `PairedPhone` / `ControlProblem` in `data/Control.kt`. The app sends the key only to Tailscale addresses and keeps it in `control.xml`, outside the Google backup
+- Schedules: the fields and checks in `clean` / `_info` in `collector/schedules.py` ↔ `Schedule.toJson` / `parseSchedule` in `data/Schedules.kt`
 - The demo mode data: `android/app/src/main/assets/demo/` (read by `data/Demo.kt`) is made by `tools/make_demo_data.py` (needs pandas, from `~/Dyson/env.csv`) through `api.py`'s own `build_rows_payload` / `build_now_payload` / `build_history_payload`. Re-run it after changing those payloads, `SYNC_COLUMNS` or `HistoryStore`'s CSV format; `DemoTest` checks the assets parse
 - `AirScale` in `data/AirScale.kt` (Polish IJP / European / US AQI, chosen in Settings) colours the Outside tab and the reports; the European and US bands cover only PM. `data/Outlook.kt` is the outdoor outlook (`notify.py` has a subset: `STORM_CODE`, `GUST_KMH`, `WET_PROB`, `AIRING_HOURS`); `OutlookParityTest` checks its texts against the fixtures in `android/app/src/test/resources/outlook/` (GIOŚ responses repeat `@context`; `giosRows` renames those keys first)
 
@@ -83,6 +84,8 @@ or, when it isn't needed: `Your collector needs no update if it already works wi
 api.py serves `/api/now`, `/api/history`, and a mobile HTML status page at `/`. It looks for `env.csv` in the paths listed in `CANDIDATES`. `/api/now` also carries `collector` (phone battery via Termux:API `termux-battery-status`, cached 60 s). Each pollutant has `good_below` (first `CUTOFFS` edge) and `climate` has `temp_comfort_range` (`TEMP_COMFORT`, mirrors the dashboard's default temp comfort) for clients such as the Android app (`android/`), which reads `/api/now`, `/api/history` and `/api/rows` over Tailscale. `/api/events` (old dashboard notes still in `~/dyson_events.json`, merged with the app's answers to "Water tank filled?" and its spike causes (Charts "Confirm" / "Something else"): `POST /api/events` `{"t", "type"}`, type in `PHONE_EVENT_TYPES` (`refill`/`tank_checked` + the 9 causes `cooking cleaning window spray candles smoking shower pets other`, mirrored by `NOTE_CAUSES` in `data/Spikes.kt`), validated by `add_phone_event`, stored in the separate `~/dyson_phone_events.json` apart from the old notes) and `/api/rows?since=<epoch s>&limit=<≤10000>` returns every reading after `since` as compact arrays (`columns` = `SYNC_COLUMNS`, `rows`, `more`, `next_since`); the app keeps a local copy (`android/.../data/HistoryStore.kt`, `readings.csv` in app storage) and only fetches new rows. If you change `SYNC_COLUMNS`, keep `HistoryStore.rowToReading` in sync.
 
 **Purifier control** (`collector/control.py`, stdlib; design in `docs/superpowers/specs/2026-12-27-purifier-control-design.md`) runs inside `logger.py`, which owns the only MQTT connection, and listens on `127.0.0.1:8001`. `api.py` passes `/api/control`, `/api/pair` and `/api/phones` (list and remove paired phones) to it, only for Tailscale addresses. A phone pairs with night mode on the purifier's remote (`mode-reason` `PRC`) or a 6-digit code (Termux notification, `setup.py --code`) and gets a key; `~/airlog_keys.json` holds the hash, model name and date per phone, and deleting it unpairs all phones. A command succeeds only when the purifier confirms it in `STATE-CHANGE`. Commands must not send `REQUEST-CURRENT-STATE` (it adds rows to `env.csv`), and nothing in `control.py` may raise into `logger.on_message`, which ends the process on an exception.
+
+**Schedules** (`collector/schedules.py`, a thread in `logger.py`; design in `docs/superpowers/specs/2026-12-28-schedules-design.md`): a period sets values and puts the earlier ones back at its end, unless they were changed by hand. The earlier values are in `~/airlog_schedules.json`, so a restart in the middle loses nothing. Commands go through `Control.apply`. The app shows them on State (`Schedules.kt`, texts in `data/Schedules.kt`) and sends the phone's next alarm (`AlarmSync.kt`), only when a schedule ends with one.
 
 In the app (design in `docs/superpowers/specs/2026-12-28-state-controls-design.md`): `ControlModel` sends the commands and holds what State and Settings show, `data/ControlRules.kt` has the rules and texts, `StateControls.kt` the cards, `Pairing.kt` the pairing card and sheet, `PairedPhones.kt` the list. Without control the same cards show `/api/now`. `NIGHT_MAX` (fan 4 in night mode) is the app's own rule: the purifier accepts more. Fan and oscillation commands turn the purifier on, so "Power off" cancels commands that are still waiting.
 

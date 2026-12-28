@@ -20,7 +20,7 @@ PORT = 8000
 
 # Sent in /api/now. Raise by 1 when the collector offers the app something new. Raise MIN_COLLECTOR_API in the app's
 # data/DysonApi.kt too only when the app can't do without it: older collectors then get "Update the collector".
-# 2 = control and pairing (control.py); older collectors only lack them.
+# 2 = control and pairing (control.py) and schedules (schedules.py); older collectors only lack them.
 API_VERSION = 2
 
 # Control works only over Tailscale, which encrypts the traffic: these are its addresses.

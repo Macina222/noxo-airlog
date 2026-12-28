@@ -216,6 +216,10 @@ Not connecting? Check that Tailscale is on, on both devices, and that the collec
 oscillation and sleep timer. Each phone has to be paired once, and it works only over Tailscale. Reading the data
 needs no pairing.
 
+A paired phone can also make **schedules** on State: from a time or sunset until a time, sunrise or that phone's next alarm.
+The collector runs them in its own time zone, so the phone can be off. At the end the purifier goes back to its earlier
+settings, except for what you changed yourself in the meantime. The schedules are in `~/airlog_schedules.json`.
+
 Tap **Pair now** on State (or **Settings → Advanced → Paired phones → Pair this phone**), then:
 
 - **With the purifier's remote:** press night mode once within a minute. Night mode goes back to how it was by itself.

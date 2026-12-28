@@ -51,7 +51,7 @@ fun PairedPhonesCard(model: ControlModel) {
     LaunchedEffect(info?.paired) { if (info?.paired == true) error = model.loadPhones() }
     if (pairing) PairSheet(model, onClose = { pairing = false })
 
-    // Nothing to pair with: demo mode, no collector, one from before 1.3, or another purifier model.
+    // Nothing to pair with: demo mode, no collector, one from before 2.0, or another purifier model.
     if (AppSettings.demoMode || !AppSettings.collectorSet || model.problem?.problem == ControlProblem.COLLECTOR_TOO_OLD ||
         info?.supported == false) return
 

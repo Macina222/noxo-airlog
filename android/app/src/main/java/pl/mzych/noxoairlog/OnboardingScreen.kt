@@ -98,6 +98,7 @@ import pl.mzych.noxoairlog.data.testCollector
 import pl.mzych.noxoairlog.data.SUPPORTED_PURIFIERS
 import androidx.compose.ui.draw.clip
 import androidx.compose.material.icons.rounded.MoreHoriz
+import androidx.compose.material.icons.rounded.Tune
 
 private val OK_GREEN = Color(0xFF22C55E)
 
@@ -130,7 +131,7 @@ fun WelcomeScreen(
             }
             Text("Noxo AirLog", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
             Text(
-                "Your purifier's air, history and maintenance — on your phone.",
+                "Your purifier's air, history, controls and maintenance — on your phone.",
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
@@ -138,6 +139,7 @@ fun WelcomeScreen(
             Spacer(Modifier.height(8.dp))
             Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
                 Feature(Icons.Rounded.Insights, "Live air quality, charts and reports")
+                Feature(Icons.Rounded.Tune, "Control and schedules for the purifier")
                 Feature(Icons.Rounded.Build, "Filter, water tank and deep-clean predictions")
                 Feature(Icons.Rounded.Shield, "Your data stays home — no Noxo AirLog server")
             }

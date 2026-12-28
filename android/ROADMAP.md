@@ -366,10 +366,11 @@ Decyzja użytkownika: wszystkie poniższe przed pracą nad 1.3. Numery 1–12 ja
 
 Wdrożenie: 1, 4, 7 i część 13 trafiają na kolektor przez `./deploy.sh`; 2, 3, 5, 6, 10, 12, 14 i 15 do użytkowników dopiero z nowym APK.
 
-### Wersja 1.3 — sterowanie oczyszczaczem (zapisane 25 grudnia 2026)
+### Wersja 2.0 (dawniej 1.3) — sterowanie oczyszczaczem i harmonogramy (zapisane 25 grudnia 2026)
 **Stan (28 grudnia 2026):** kolektor (`control.py`), parowanie pilotem lub kodem, karty na State i lista sparowanych telefonów
 są w kodzie. Projekty: `docs/superpowers/specs/2026-12-27-purifier-control-design.md` i `2026-12-28-state-controls-design.md`; tam, gdzie
-różnią się od pierwotnego planu niżej (np. klucz zamiast HMAC), obowiązują projekty. Harmonogramy: 1.4.
+różnią się od pierwotnego planu niżej (np. klucz zamiast HMAC), obowiązują projekty. Harmonogramy (w kodzie
+od 28 grudnia 2026, też 2.0): `2026-12-28-schedules-design.md`.
 
 Najpierw lista „DO ZROBIENIA PRZED 1.3” powyżej.
 Droga: aplikacja → `api.py` → `logger.py` → MQTT `{root}/{serial}/command`. Lokalnie, bez chmury Dysona. Format według

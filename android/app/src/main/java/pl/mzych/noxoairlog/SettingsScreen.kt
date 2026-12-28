@@ -378,7 +378,7 @@ private fun AboutSection(onOpenWhatsInside: () -> Unit, onOpenDataGuide: () -> U
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Spacer(Modifier.height(4.dp))
-            // The same 5 cards as on the Welcome screen.
+            // The same 6 cards as on the Welcome screen.
             AboutButton(Icons.Rounded.AutoAwesome, "What's inside", onClick = onOpenWhatsInside)
             AboutButton(Icons.Rounded.Sensors, "About the data", onClick = onOpenDataGuide)
             AboutButton(Icons.Rounded.Code, "Source code on GitHub", external = true) { uriHandler.openUri(GITHUB_URL) }

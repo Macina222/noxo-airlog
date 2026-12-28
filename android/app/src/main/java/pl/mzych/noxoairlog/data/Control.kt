@@ -136,7 +136,7 @@ enum class ControlProblem {
     NOT_PAIRED,          // pair (again)
     NO_TAILSCALE,        // the collector's address is not a Tailscale one, or it sees this phone outside Tailscale
     COLLECTOR_AWAY,      // no answer: Tailscale is off, or the collector is
-    COLLECTOR_TOO_OLD,   // from before 1.3: hide control
+    COLLECTOR_TOO_OLD,   // from before 2.0: hide control
     PURIFIER_AWAY,
     NOT_CONFIRMED,       // sent, but the purifier did not report the change
     CANT_PAIR_NOW,       // the purifier is off, or another phone is pairing (the message says which)

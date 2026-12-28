@@ -1,6 +1,6 @@
 # Noxo AirLog
 
-An **Android app for Dyson air purifiers**: monitoring, analysing and predicting maintenance of the **Dyson Purifier Humidify+Cool Formaldehyde (PH04)**, fed by a small always-on collector that logs the purifier over local MQTT. Current version: **[1.2.1](https://github.com/Macina222/noxo-airlog/releases/latest)**. Not affiliated with or endorsed by Dyson; "Dyson" is used only to say which devices it works with.
+An **Android app for Dyson air purifiers**: monitoring, controlling, scheduling and predicting maintenance of the **Dyson Purifier Humidify+Cool Formaldehyde (PH04)**, fed by a small always-on collector that logs the purifier over local MQTT. Current version: **[1.2.1](https://github.com/Macina222/noxo-airlog/releases/latest)**. Not affiliated with or endorsed by Dyson; "Dyson" is used only to say which devices it works with.
 
 ## Supported purifiers
 
@@ -19,7 +19,7 @@ You can make it later with `setup.py --report`. Details: [docs/collector-setup.m
 <p align="center">
   <img src="img/android/now.png" width="32%" alt="Now: air quality, quick tiles, climate">
   <img src="img/android/outside.png" width="32%" alt="Outside: indoor vs outdoor air, 12 h forecast, airing advice">
-  <img src="img/android/state.png" width="32%" alt="Purifier state and maintenance predictions">
+  <img src="img/android/state.png" width="32%" alt="State: controls for the purifier and schedules">
 </p>
 <p align="center">
   <img src="img/android/charts.png" width="32%" alt="Charts: full history with spike markers and a date picker (demo data)">
@@ -32,7 +32,8 @@ You can make it later with `setup.py --report`. Details: [docs/collector-setup.m
 
 - **Now** — overall air quality with a 6 h severity chart, user-chosen **Quick tiles** (water tank, filter, outside air, airing window, …), temperature and humidity comfort, five sensors with 6 h sparklines.
 - **Outside** — indoor vs outdoor air (the nearest GIOŚ station in Poland, elsewhere the CAMS model from Open-Meteo), 12 h forecast in the colours of the air quality index you choose (Polish, European or US), the best time to air the flat, storm / wind / smog warnings.
-- **State** — a quick look at what needs attention, purifier settings at a glance and maintenance predictions for the filter, water tank and deep clean. After the tank goes back in, the app asks **"Water tank filled?"** (also as a push notification), so the water-tank prediction knows about every refill.
+- **State** — a quick look at what needs attention, **controls** for the purifier (power, fan, airflow, night mode, humidifier, oscillation, sleep timer) and maintenance predictions for the filter, water tank and deep clean. After the tank goes back in, the app asks **"Water tank filled?"** (also as a push notification), so the water-tank prediction knows about every refill.
+- **Schedules** — change the purifier's settings for a while and then go back to the earlier ones: by the clock, from sunset to sunrise, or until the phone's alarm. The collector runs them, so the phone can be off. Controls and schedules need the phone paired once ([how](docs/collector-setup.md#control-from-the-app)).
 - **Charts** — the full history kept on the phone (6 h – 7 days, or your own date range), touch to read values, min / avg / P95 / max, and **pollution spikes with a suspected cause** (your note, cooking, cleaning, an open window, sprays) marked as ongoing or past. Tap a spike to **Confirm** the cause or pick **Something else**; your answer is saved on the collector.
 - **Reports** — day, week and month: score vs the previous period, takeaways, time in each air-quality class (Dyson, or the Polish, European or US index), routine heatmap, calendar, pollution episodes and recovery time.
 - **Home screen widgets** — Right now (everything or one sensor), Purifier state, Good today and Daily report (enlarge it for the takeaways). They refresh about every 30 minutes, or at once with their refresh button.
@@ -48,6 +49,8 @@ No purifier or collector yet? Tap **Try the demo** on the first screen: every ta
 | --- | --- |
 | `android/` | Android app (Jetpack Compose, Material 3 Expressive) reading the collector API |
 | `collector/logger.py` | Local MQTT telemetry logger appending 1-minute rows to `env.csv` |
+| `collector/control.py` | Purifier control and pairing of phones, inside the logger |
+| `collector/schedules.py` | Schedules: settings for a period, then back to the earlier ones |
 | `collector/setup.py` | One-time setup: Dyson account login, pick the purifier, its IP, notifications |
 | `collector/api.py` | Lightweight REST API (`:8000`) & mobile status endpoint |
 | `collector/notify.py` | Push notifications through ntfy |

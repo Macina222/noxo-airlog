@@ -24,15 +24,20 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.Air
+import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.Router
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.ShowChart
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.WaterDrop
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -42,6 +47,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -51,6 +57,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
@@ -66,11 +73,11 @@ import pl.mzych.noxoairlog.data.TileContent
 import pl.mzych.noxoairlog.data.TileTarget
 import kotlin.math.sin
 
-private const val CARDS = 5
+private const val CARDS = 6
 private val GOOD = Color(0xFF22C55E)
 
 /**
- * "What's inside": 5 cards, swiped right, showing what Noxo AirLog adds. Visuals are the app's own
+ * "What's inside": 6 cards, swiped right, showing what Noxo AirLog adds. Visuals are the app's own
  * components with sample data. [onSetUp] = "Set up" on the last card or "Skip" in the corner.
  * Reopened from Settings → About with [collectorSet] = true, they read "Done" / "Close" and call [onClose]
  * instead, so a configured user is not sent into the setup guide.
@@ -99,14 +106,19 @@ fun LearnMoreScreen(
                         "A reading every minute, kept for as long as your collector runs — weeks, months, years. " +
                             "Charts, and daily, weekly and monthly reports that compare each period with the one " +
                             "before and pick out what mattered.", example = true) { HistoryVisual() }
-                    1 -> FeatureCard(Icons.Rounded.Bolt, "Know why the air changed",
+                    1 -> FeatureCard(Icons.Rounded.Tune, "Control it, or let it run itself",
+                        "Fan, airflow, night mode, humidifier, oscillation and sleep timer, right on the State tab. Schedules " +
+                            "change them for you: by the clock, from sunset to sunrise, or until your alarm rings. Your collector " +
+                            "runs them, so your phone can be off. Pair the phone once and it works from anywhere over Tailscale, " +
+                            "without the Dyson cloud.", example = true) { ControlVisual() }
+                    2 -> FeatureCard(Icons.Rounded.Bolt, "Know why the air changed",
                         "Every spike gets a suspected cause — cooking, cleaning, an open window, sprays. Indoor air " +
                             "is compared with the nearest outdoor station, with the best time to air the flat.", example = true) { SpikesVisual() }
-                    2 -> FeatureCard(Icons.Rounded.Build, "Ahead of every refill",
+                    3 -> FeatureCard(Icons.Rounded.Build, "Ahead of every refill",
                         "When to replace the filter, when the water tank runs out, when the deep clean is due — worked " +
                             "out from how you really use the purifier. The collector sends notifications even when " +
                             "the app is closed.", example = true) { TilesVisual() }
-                    3 -> FeatureCard(Icons.Rounded.Shield, "Privacy first, open source",
+                    4 -> FeatureCard(Icons.Rounded.Shield, "Privacy first, open source",
                         "Your Dyson password is sent only to Dyson, once, during setup — it is never saved. After " +
                             "that your readings stay on your own devices: no Noxo AirLog server, no analytics. Weather and outdoor " +
                             "air come from Open-Meteo and GIOŚ, for an approximate location. " +
@@ -196,6 +208,29 @@ private fun HistoryVisual() {
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
+    }
+}
+
+@Composable
+private fun ControlVisual() {
+    SampleFrame {
+        SettingRow(Icons.Rounded.Speed, "Fan speed", "4", on = null)
+        SettingRow(Icons.Rounded.Bedtime, "Night mode", "On", on = true)
+        SettingRow(Icons.Rounded.WaterDrop, "Humidifier", "50%", on = null)
+        SettingRow(Icons.Rounded.Schedule, "Schedule · Night mode on", "23:00 → alarm", on = true)
+    }
+}
+
+@Composable
+private fun SettingRow(icon: ImageVector, label: String, value: String, on: Boolean?) {
+    val c = MaterialTheme.colorScheme
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, contentDescription = null, tint = c.primary, modifier = Modifier.size(24.dp))
+        Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
+            Text(label, style = MaterialTheme.typography.labelMedium, color = c.onSurfaceVariant)
+            Text(value, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+        }
+        if (on != null) Switch(checked = on, onCheckedChange = null, modifier = Modifier.clearAndSetSemantics {})   // a picture, not a control
     }
 }
 
