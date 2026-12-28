@@ -1,8 +1,10 @@
 package pl.mzych.noxoairlog
 
+import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import pl.mzych.noxoairlog.data.HistoryStore
 import pl.mzych.noxoairlog.data.HistoryStore.toCsvLine
@@ -10,7 +12,7 @@ import pl.mzych.noxoairlog.data.Reading
 import java.io.File
 
 /** A row of the collector's /api/rows → [Reading] → the app's own file → [Reading]. */
-class HistoryStoreTest {
+class HistoryStoreTest : CollectorTest() {
     /** What the collector really sends, from collector/api.py. */
     private val columns = Regex("SYNC_COLUMNS = \\[(.*?)]", RegexOption.DOT_MATCHES_ALL)
         .find(File("../../collector/api.py").readText())!!.groupValues[1].let { list -> Regex("\"(\\w+)\"").findAll(list).map { it.groupValues[1] }.toList() }
@@ -37,6 +39,24 @@ class HistoryStoreTest {
         val misting = expected.copy(misting = true, powerOn = false)   // the two flags are neighbours in the file
         assertEquals(misting, row(sent + mapOf("msta" to "HUMD", "fpwr" to "OFF")))
         assertEquals(misting, stored(misting))
+    }
+
+    /** The only copy of the history may be the one on the phone. */
+    @Test fun oldCopyStaysUntilTheNewOneIsComplete() = runBlocking {
+        val file = File.createTempFile("readings", ".csv").apply { deleteOnExit(); writeText("old") }
+        fun page(t: Long, more: Boolean) = """{"columns": ["t", "pm25"], "rows": [[$t, 7.0]], "more": $more, "next_since": $t}"""
+        suspend fun download() = HistoryStore.replaceCopy(url, file) {}
+        suspend fun fails() {
+            assertTrue(runCatching { download() }.isFailure)
+            assertEquals("old", file.readText())
+        }
+        respond = { if ("since=0&" in it.line) 200 to page(5, more = true) else 500 to "" }   // breaks off after the first page
+        fails()
+        respond = { 200 to """{"columns": ["t"], "rows": [], "more": false}""" }
+        fails()
+        respond = { 200 to if ("since=0&" in it.line) page(5, more = true) else page(6, more = false) }
+        assertEquals(listOf(5L, 6L), download().snapshot().map { it.t })
+        assertEquals(listOf(5L, 6L), file.readLines().map { HistoryStore.parseCsvLine(it)!!.t })
     }
 
     @Test fun missingValuesStayMissing() {

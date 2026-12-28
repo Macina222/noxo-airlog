@@ -28,7 +28,7 @@ import androidx.compose.ui.unit.dp
 import pl.mzych.noxoairlog.data.NowData
 import pl.mzych.noxoairlog.data.Setting
 
-/** State tab: big pill "Power ON" in the light accent colour. Its round icon is a button on a paired phone. */
+/** State tab: big pill "Power ON" in the light accent colour. Its round icon is a button on a paired phone, greyed out while it can't control. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun PowerPill(data: NowData?, model: ControlModel, modifier: Modifier = Modifier) {
@@ -48,10 +48,10 @@ fun PowerPill(data: NowData?, model: ControlModel, modifier: Modifier = Modifier
         colors = CardDefaults.cardColors(containerColor = container, contentColor = content),
     ) {
         Row(Modifier.padding(horizontal = 14.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (state != null) FilledIconToggleButton(
+            if (state != null || model.away != null) FilledIconToggleButton(
                 checked = wanted ?: on,
                 onCheckedChange = { model.send(ControlKey.POWER, Setting.Power(it)) },
-                enabled = wanted == null,
+                enabled = state != null && wanted == null,
                 modifier = Modifier.size(56.dp),
             ) { Icon(Icons.Rounded.PowerSettingsNew, contentDescription = "Power", modifier = Modifier.size(28.dp)) }
             else Box(

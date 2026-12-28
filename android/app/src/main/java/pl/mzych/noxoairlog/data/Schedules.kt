@@ -47,9 +47,14 @@ private fun ControlState.commands(): List<Setting> =
         oscillation?.let(Setting::Oscillate),
     )
 
-/** Can be saved. */
-val Schedule.complete: Boolean
-    get() = days.isNotEmpty() && settings.commands().isNotEmpty() && start != if (end == ALARM) fallback else end
+/** Why it can't be saved yet; null = it can. */
+val Schedule.missing: String?
+    get() = when {
+        start == (if (end == ALARM) fallback else end) -> "It starts and ends at the same time."
+        days.isEmpty() -> "Choose at least one day."
+        settings.commands().isEmpty() -> "Choose at least one setting to change."
+        else -> null
+    }
 
 /** [lat], [lon]: the home for a schedule that has none yet, sent only when it needs the sun. */
 internal fun Schedule.toJson(lat: Double, lon: Double): JSONObject {

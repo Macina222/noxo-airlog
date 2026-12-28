@@ -8,6 +8,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.io.IOException
 
 /** One stored reading. Values use the same "app" scaling as the dashboard. */
 data class Reading(
@@ -72,12 +73,35 @@ object HistoryStore {
         SyncResult(added = 0, total = readings(context).size)   // the demo never downloads
     } else mutex.withLock {
         val table = loadLocked(context)
+        val added = download(AppSettings.collectorUrl, file(context), table) { withContext(Dispatchers.Main) { onProgress(it) } }
+        SyncResult(added = added, total = table.snapshot().size)
+    }
+
+    /** Settings → "Re-download history": the old copy stays until the whole new one is here. Throws when it can't be downloaded. */
+    suspend fun redownload(context: Context, onProgress: (Int) -> Unit) {
+        if (AppSettings.demoMode) return   // never touch the real copy from the demo
+        mutex.withLock {
+            cache = replaceCopy(AppSettings.collectorUrl, file(context)) { withContext(Dispatchers.Main) { onProgress(it) } }
+        }
+    }
+
+    internal suspend fun replaceCopy(url: String, file: File, onProgress: suspend (Int) -> Unit): ReadingTable {
+        val table = ReadingTable()
+        val fresh = File("${file.path}.new")
+        withContext(Dispatchers.IO) { fresh.delete() }   // left by a download that was cut off
+        val added = download(url, fresh, table, onProgress)
+        // Also when the collector has no readings: then there is no new file.
+        if (added == 0 || !withContext(Dispatchers.IO) { fresh.renameTo(file) }) throw IOException("No new copy of the history")
+        return table
+    }
+
+    /** Adds everything newer than what [table] has to it and to [out]; returns the number of new rows. */
+    private suspend fun download(url: String, out: File, table: ReadingTable, onProgress: suspend (Int) -> Unit): Int {
         var since = table.snapshot().lastOrNull()?.t ?: 0L
         var added = 0
         withContext(Dispatchers.IO) {
-            val out = file(context)
             while (true) {
-                val page = JSONObject(httpGet("${AppSettings.collectorUrl}/api/rows?since=$since&limit=$PAGE", timeoutMs = 20_000, connectMs = 5_000))
+                val page = JSONObject(httpGet("$url/api/rows?since=$since&limit=$PAGE", timeoutMs = 20_000, connectMs = 5_000))
                 val columns = page.getJSONArray("columns").toStringList()
                 val rows = page.getJSONArray("rows")
                 if (rows.length() == 0) break
@@ -87,20 +111,11 @@ object HistoryStore {
                 fresh.forEach(table::add)
                 added += fresh.size
                 since = page.optLong("next_since", fresh.last().t)
-                withContext(Dispatchers.Main) { onProgress(added) }
+                onProgress(added)
                 if (!page.optBoolean("more")) break
             }
         }
-        SyncResult(added = added, total = table.snapshot().size)
-    }
-
-    /** Settings → "Re-download history": forget the local copy; the next sync fetches everything. */
-    suspend fun clear(context: Context) {
-        if (AppSettings.demoMode) return   // never touch the real copy from the demo
-        mutex.withLock {
-            withContext(Dispatchers.IO) { file(context).delete() }
-            cache = ReadingTable()
-        }
+        return added
     }
 
     private suspend fun loadLocked(context: Context): ReadingTable {

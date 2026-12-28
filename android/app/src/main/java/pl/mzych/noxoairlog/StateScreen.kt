@@ -126,6 +126,7 @@ fun StateScreen(
             // One open card at a time on the whole tab, like on Now.
             var open by rememberSaveable { mutableStateOf<String?>(null) }
             fun toggle(k: String) { open = if (open == k) null else k }
+            controls.away?.let { Problem(it) }
             PowerPill(data, controls)
             ControlCards(data, controls, open, ::toggle)
 

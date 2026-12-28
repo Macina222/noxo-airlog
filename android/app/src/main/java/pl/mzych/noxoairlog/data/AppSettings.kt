@@ -274,11 +274,10 @@ object AppSettings {
         prefs.edit().putBoolean("quick_tiles_visible", visible).apply()
     }
 
-    /** Back to the defaults (theme, chart range and the collector address are kept; Quick Tiles go back to none). */
+    /** Alert limits, room and comfort back to the defaults; everything else is kept. */
     fun resetToDefaults() {
         prefs.edit()
             .remove("room_m3").remove("room_known").remove("temp_lo").remove("temp_hi").remove("hum_lo").remove("hum_hi")
-            .remove("quick_tiles").remove("quick_tiles_visible")
             .apply { DEFAULT_THRESHOLDS.keys.forEach { remove("thr_$it") } }
             .apply()
         roomVolumeM3 = DEFAULT_ROOM_M3
@@ -286,8 +285,6 @@ object AppSettings {
         thresholds = DEFAULT_THRESHOLDS
         tempComfort = DEFAULT_TEMP_COMFORT
         humBand = DEFAULT_HUM_BAND
-        quickTiles = emptyList()
-        quickTilesVisible = true
         resetCount++
     }
 

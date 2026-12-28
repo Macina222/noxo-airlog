@@ -69,6 +69,32 @@ class ControlModelTest : CollectorTest() {
         settle()
     }
 
+    @Test fun failureGoesAwayAtTheSecondRefresh() = test { model ->
+        suspend fun fail() { model.send(NIGHT, Setting.Night(true)); settle() }
+        status = 504
+        fail()
+        model.refresh()
+        assertEquals(setOf(NIGHT), model.failures.keys)   // it may have come just before this refresh
+        fail()
+        model.refresh()
+        assertEquals(setOf(NIGHT), model.failures.keys)   // a new one, not the one from before
+        model.refresh()
+        assertTrue(model.failures.isEmpty())
+    }
+
+    @Test fun saysWhyAPairedPhoneHasNoControls() = test { model ->
+        assertNull(model.away)
+        info = """{"supported": true, "connected": false, "paired": true}"""
+        model.refresh()
+        assertNull(model.state)
+        assertEquals("The collector can't reach the purifier right now.", model.away)
+        respond = { 500 to "{}" }
+        model.refresh()
+        assertEquals("Something went wrong on the collector.", model.away)
+        saved.remove("key")
+        assertNull(ControlModel(newControl(), this).also { it.refresh() }.away)   // never had them
+    }
+
     @Test fun lastTapWins() = test { model ->
         answer = """{"state": {"fan": 6}}"""
         for (v in 4..6) model.send(FAN, Setting.Fan(Fixed(v)), model.stepDelayMs)

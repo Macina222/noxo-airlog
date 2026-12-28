@@ -62,8 +62,8 @@ import pl.mzych.noxoairlog.data.REPORT_ZONE
 import pl.mzych.noxoairlog.data.SUNRISE
 import pl.mzych.noxoairlog.data.SUNSET
 import pl.mzych.noxoairlog.data.Schedule
-import pl.mzych.noxoairlog.data.complete
 import pl.mzych.noxoairlog.data.daysText
+import pl.mzych.noxoairlog.data.missing
 import pl.mzych.noxoairlog.data.oscillationText
 import pl.mzych.noxoairlog.data.parseSchedule
 import pl.mzych.noxoairlog.data.settingsText
@@ -151,10 +151,11 @@ internal fun ScheduleSheet(s: Schedule, model: ControlModel, onChange: (Schedule
         }
     }
 
-    ModalBottomSheet(onDismissRequest = onClose, sheetState = sheet) {
+    // No swiping it away: one flick back to the top would close it and lose what was set.
+    ModalBottomSheet(onDismissRequest = onClose, sheetState = sheet, sheetGesturesEnabled = false, dragHandle = null) {
         Column(
             Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding()
-                .padding(start = 24.dp, end = 24.dp, bottom = 16.dp),
+                .padding(start = 24.dp, end = 24.dp, top = 24.dp, bottom = 16.dp),
         ) {
             Text(if (s.id == null) "New schedule" else "Edit schedule", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
 
@@ -192,9 +193,11 @@ internal fun ScheduleSheet(s: Schedule, model: ControlModel, onChange: (Schedule
 
             About("At the end the purifier goes back to its earlier settings. What you change yourself in the meantime stays.")
             problem?.let { Problem(it) }
+            s.missing?.let { Problem(it) }
             Row(Modifier.fillMaxWidth().padding(top = 16.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                 if (s.id != null) OutlinedButton(onClick = { send { model.deleteSchedule(s.id) } }, enabled = !sending) { Text("Delete") }
-                Button(onClick = { send { model.saveSchedule(s.copy(home = null)) } }, enabled = s.complete && !sending, modifier = Modifier.weight(1f)) {
+                TextButton(onClick = onClose, enabled = !sending) { Text("Cancel") }
+                Button(onClick = { send { model.saveSchedule(s.copy(home = null)) } }, enabled = s.missing == null && !sending, modifier = Modifier.weight(1f)) {
                     if (sending) LoadingIndicator(Modifier.size(20.dp)) else Text("Save")
                 }
             }

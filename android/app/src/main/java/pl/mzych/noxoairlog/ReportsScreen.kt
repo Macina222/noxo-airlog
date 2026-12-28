@@ -857,9 +857,9 @@ private fun GoodByDayCard(w: WeeklyReport) {
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(10.dp).background(GOOD_GREEN, RoundedCornerShape(3.dp)))
-            Text("this week", style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(start = 4.dp, end = 12.dp))
+            Text(if (w.isCurrent) "this week" else "that week", style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(start = 4.dp, end = 12.dp))
             Box(Modifier.size(10.dp).background(ghost, RoundedCornerShape(3.dp)))
-            Text("last week", style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(start = 4.dp))
+            Text(if (w.isCurrent) "last week" else "the week before", style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(start = 4.dp))
         }
     }
 }

@@ -1,7 +1,7 @@
 package pl.mzych.noxoairlog
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -488,9 +488,10 @@ private fun BigChart(
                 })
             }
             .pointerInput(buckets) {
-                detectDragGestures(
+                // Only sideways, so a swipe up or down on the chart scrolls the page.
+                detectHorizontalDragGestures(
                     onDragStart = { onTouch(); touched = indexAt(it.x, size.width.toFloat()) },
-                    onDrag = { change, _ -> touched = indexAt(change.position.x, size.width.toFloat()) },
+                    onHorizontalDrag = { change, _ -> touched = indexAt(change.position.x, size.width.toFloat()) },
                     onDragEnd = { touched = null },
                     onDragCancel = { touched = null },
                 )

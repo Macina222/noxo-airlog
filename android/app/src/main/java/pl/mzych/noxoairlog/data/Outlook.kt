@@ -63,6 +63,7 @@ data class Outlook(val hours: List<OutlookHour>, val factor: Double?, val insigh
 const val OUTLOOK_HOURS = 12
 private const val GUST_KMH = 50.0      // gusts at/above this → keep windows shut
 private const val WET_PROB = 60.0      // precipitation probability (%) treated as "it will rain"
+private const val FIRST_WET_CODE = 51  // weather codes below it are dry: clouds and fog
 private val NIGHT = 0..6               // don't suggest airing at 00–06 unless nothing else qualifies
 
 val WMO_LABELS = mapOf(
@@ -133,7 +134,7 @@ fun buildOutlook(
             "Gusts up to ${f0(gustMax)} km/h around ${hhmm(t)} — keep windows shut or tilted.")
     }
     fc.indices.firstOrNull { wet[it] && !stormy[it] }?.let { t ->
-        val label = fc[t].weatherCode?.let { WMO_LABELS[it] ?: "Precipitation" } ?: "Precipitation"
+        val label = fc[t].weatherCode?.takeIf { it >= FIRST_WET_CODE }?.let(WMO_LABELS::get) ?: "Precipitation"
         val dry = (t until fc.size).firstOrNull { !wet[it] }
         val tail = dry?.let { ", dry again ~${hhmm(it)}" } ?: ""
         insights += Insight(InsightLevel.INFO, InsightKind.RAIN,

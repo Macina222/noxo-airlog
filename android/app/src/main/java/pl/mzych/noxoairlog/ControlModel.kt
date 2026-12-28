@@ -65,9 +65,19 @@ class ControlModel(val control: PurifierControl, private val scope: CoroutineSco
     /** What the purifier confirmed; null = no control right now, so the cards only show /api/now. */
     val state: ControlState? get() = info?.takeIf { it.supported && it.connected && it.paired }?.state
 
+    /** Why a phone that could control the purifier can't right now. */
+    val away: String?
+        get() = when {
+            !control.hasKey -> null
+            info?.connected == false -> controlMessage(ControlException(ControlProblem.PURIFIER_AWAY, ""))
+            else -> problem?.let(::controlMessage)
+        }
+
     /** Fan and oscillation commands turn the purifier on by themselves, so while it is off, or about to be, only the power button works. */
     val usable: Boolean get() = state?.power != false && pending[ControlKey.POWER] != Setting.Power(false)
 
+    /** Shown since the last refresh or longer: gone at the next one. */
+    private var oldFailures = emptySet<ControlKey>()
     private val jobs = mutableMapOf<ControlKey, Job>()
     /** Around every request, so that an older answer can't overwrite a newer state. */
     private val oneRequest = Mutex()
@@ -76,6 +86,8 @@ class ControlModel(val control: PurifierControl, private val scope: CoroutineSco
         try {
             info = control.fetch()
             problem = null
+            failures = failures - oldFailures
+            oldFailures = failures.keys
             syncAlarm()
         } catch (e: ControlException) {
             info = null
@@ -122,6 +134,7 @@ class ControlModel(val control: PurifierControl, private val scope: CoroutineSco
         }
         jobs[key]?.cancel()
         failures = failures - key
+        oldFailures = oldFailures - key
         pending = pending + (key to setting)
         jobs[key] = scope.launch {
             delay(delayMs)

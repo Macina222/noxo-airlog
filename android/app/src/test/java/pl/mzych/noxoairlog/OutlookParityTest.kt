@@ -6,6 +6,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Test
 import pl.mzych.noxoairlog.data.ForecastHour
+import pl.mzych.noxoairlog.data.InsightKind
 import pl.mzych.noxoairlog.data.OutdoorNow
 import pl.mzych.noxoairlog.data.buildOutlook
 import java.time.LocalDateTime
@@ -71,4 +72,15 @@ class OutlookParityTest {
     @Test fun allBlockedGivesNoWindow() = check("all_blocked")
     @Test fun calibrationClamped() = check("calibration_clamped")
     @Test fun nullHoursAreIgnored() = check("null_hours")
+
+    /** Open-Meteo gives a high chance of rain together with the code of a cloudy hour. */
+    @Test fun cloudsAreNotCalledRain() {
+        fun text(code: Int?) = buildOutlook(List(3) { i ->
+            ForecastHour(LocalDateTime.parse("2026-12-28T12:00").plusHours(i.toLong()), tempC = 5.0, humidityPct = 80.0, dewPointC = 2.0,
+                precipProbPct = 70.0, precipMm = 0.0, weatherCode = code, windKmh = 5.0, gustKmh = 10.0, pm25Model = 10.0, pm10Model = 15.0)
+        }, null, null, 7.0..12.0, 15.0)!!.insights.first { it.kind == InsightKind.RAIN }.text.substringBefore(" from")
+        assertEquals("Precipitation", text(3))
+        assertEquals("Precipitation", text(null))
+        assertEquals("Rain", text(63))
+    }
 }

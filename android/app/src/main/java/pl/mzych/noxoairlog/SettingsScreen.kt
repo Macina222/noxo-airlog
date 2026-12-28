@@ -109,6 +109,8 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.material3.AlertDialog
+import androidx.compose.ui.focus.onFocusChanged
 import kotlinx.coroutines.delay
 import pl.mzych.noxoairlog.data.AirScale
 import pl.mzych.noxoairlog.data.AppSettings
@@ -118,6 +120,7 @@ import pl.mzych.noxoairlog.data.ThemeMode
 import pl.mzych.noxoairlog.data.StepId
 import pl.mzych.noxoairlog.data.testCollector
 import kotlin.math.roundToInt
+import kotlinx.coroutines.CancellationException
 
 private val OK = Color(0xFF22C55E)
 private val BAD = Color(0xFFEF4444)
@@ -216,8 +219,16 @@ fun SettingsScreen(
                 RoomSection()
                 ComfortSection()
                 ThresholdSection()
+                var resetting by rememberSaveable { mutableStateOf(false) }
+                if (resetting) AlertDialog(
+                    onDismissRequest = { resetting = false },
+                    title = { Text("Reset to defaults?") },
+                    text = { Text("Alert limits, room volume and comfort ranges go back to the defaults. Your other settings stay.") },
+                    confirmButton = { TextButton(onClick = { resetting = false; AppSettings.resetToDefaults() }) { Text("Reset") } },
+                    dismissButton = { TextButton(onClick = { resetting = false }) { Text("Cancel") } },
+                )
                 OutlinedButton(
-                    onClick = { AppSettings.resetToDefaults() },
+                    onClick = { resetting = true },
                     modifier = Modifier.align(Alignment.CenterHorizontally),
                 ) {
                     Icon(Icons.Rounded.Restore, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -619,6 +630,7 @@ private fun CollectorSection(nowModel: NowModel, onOpenGuide: () -> Unit) {
     var testing by remember { mutableStateOf(false) }
     var testResult by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
     var redownloading by remember { mutableStateOf(false) }
+    var downloadFailed by remember { mutableStateOf(false) }
     var historyCount by remember { mutableStateOf<Int?>(null) }
 
     androidx.compose.runtime.LaunchedEffect(Unit) { historyCount = HistoryStore.readings(context).size }
@@ -700,9 +712,13 @@ private fun CollectorSection(nowModel: NowModel, onOpenGuide: () -> Unit) {
             onClick = {
                 scope.launch {
                     redownloading = true
-                    runCatching {
-                        HistoryStore.clear(context)
-                        HistoryStore.sync(context) { historyCount = it }
+                    downloadFailed = false
+                    try {
+                        HistoryStore.redownload(context) { historyCount = it }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        downloadFailed = true
                     }
                     historyCount = HistoryStore.readings(context).size
                     redownloading = false
@@ -714,6 +730,7 @@ private fun CollectorSection(nowModel: NowModel, onOpenGuide: () -> Unit) {
             Text(if (redownloading) "Downloading…" else "Re-download history",
                 modifier = Modifier.padding(start = if (redownloading) 8.dp else 0.dp))
         }
+        if (downloadFailed) Problem("Couldn't download the history. The readings on this phone are kept.")
     }
 }
 
@@ -853,25 +870,33 @@ private fun RecommendedLimitsTable() {
     }
 }
 
-/** Number field; saved as soon as it holds a valid positive number. */
+/** The limit to save while [text] is typed: with nothing usable in the field, the one from [before] the editing. */
+internal fun typedLimit(text: String, before: Double): Double =
+    text.replace(',', '.').toDoubleOrNull()?.takeIf { it > 0 } ?: before
+
+/** Number field; saved while typing. */
 @Composable
 private fun ThresholdField(key: String, label: String, unit: String, modifier: Modifier = Modifier) {
     // The field keeps its own text while typing ("12." is fine); only a reset refills it.
     var text by remember(AppSettings.resetCount) { mutableStateOf(formatThreshold(AppSettings.thresholds.getValue(key))) }
-    val value = text.replace(',', '.').toDoubleOrNull()
-    val valid = value != null && value > 0
+    var before by remember(AppSettings.resetCount) { mutableStateOf(AppSettings.thresholds.getValue(key)) }
+    val valid = typedLimit(text, 0.0) > 0
     OutlinedTextField(
         value = text,
         onValueChange = {
             text = it
-            it.replace(',', '.').toDoubleOrNull()?.takeIf { v -> v > 0 }?.let { v -> AppSettings.updateThreshold(key, v) }
+            AppSettings.updateThreshold(key, typedLimit(it, before))
         },
         label = { Text(label) },
         suffix = { Text(unit, style = MaterialTheme.typography.bodySmall) },
         isError = !valid,
+        supportingText = if (valid) null else ({ Text("Stays at ${formatThreshold(before)}") }),
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-        modifier = modifier,
+        modifier = modifier.onFocusChanged {
+            before = AppSettings.thresholds.getValue(key)
+            if (!it.isFocused) text = formatThreshold(before)
+        },
     )
 }
 

@@ -14,7 +14,7 @@ import pl.mzych.noxoairlog.data.Oscillation
 import pl.mzych.noxoairlog.data.SUNRISE
 import pl.mzych.noxoairlog.data.SUNSET
 import pl.mzych.noxoairlog.data.Schedule
-import pl.mzych.noxoairlog.data.complete
+import pl.mzych.noxoairlog.data.missing
 import pl.mzych.noxoairlog.data.daysText
 import pl.mzych.noxoairlog.data.parseSchedule
 import pl.mzych.noxoairlog.data.settingsText
@@ -77,13 +77,13 @@ class SchedulesTest : CollectorTest() {
 
     // ── rules and texts ──
 
-    @Test fun completeOnlyWithDaysSettingsAndTwoTimes() {
-        assertTrue(night.complete)
-        assertFalse(night.copy(days = emptySet()).complete)
-        assertFalse(night.copy(settings = ControlState()).complete)
-        assertFalse(night.copy(end = "23:30").complete)
-        assertFalse(night.copy(end = ALARM, fallback = "23:30").complete)
-        assertTrue(night.copy(end = SUNRISE).complete)
+    @Test fun saysWhatIsMissing() {
+        assertNull(night.missing)
+        assertEquals("Choose at least one day.", night.copy(days = emptySet()).missing)
+        assertEquals("Choose at least one setting to change.", night.copy(settings = ControlState()).missing)
+        assertEquals("It starts and ends at the same time.", night.copy(end = "23:30").missing)
+        assertEquals("It starts and ends at the same time.", night.copy(end = ALARM, fallback = "23:30").missing)
+        assertNull(night.copy(end = SUNRISE).missing)
     }
 
     @Test fun texts() {

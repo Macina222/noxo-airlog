@@ -233,7 +233,7 @@ fun QuickTilesSection(inputs: TileInputs, controls: ControlModel, onEdit: () -> 
         }
         if (chosen.isEmpty()) QuickTilesPlaceholder(onClick = onEdit) else QuickTilesRow(chosen, inputs, controls, onOpen)
         if (chosen.any { it.control }) {
-            (chosen.firstNotNullOfOrNull { controls.failures[it.key] } ?: controls.problem?.let(::controlMessage))?.let { Problem(it) }
+            (chosen.firstNotNullOfOrNull { controls.failures[it.key] } ?: controls.away)?.let { Problem(it) }
         }
     }
 }
