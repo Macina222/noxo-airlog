@@ -20,10 +20,9 @@ schedules (fixed hours, the phone's alarm, sunset to sunrise). They will use the
 
 ## Not included
 
-- Screens and wording (separate design), schedules (1.4), airflow direction, filter reset, models other than PH04.
+- Screens and wording (separate design), schedules (1.4), filter reset, models other than PH04.
 - Display brightness (user decision): `bril` accepts 1–3, but the purifier manages the display itself.
 - Control outside Tailscale. The setup guide already requires Tailscale.
-- A list of paired phones. Deleting one file on the collector unpairs all of them.
 
 ## Must not happen
 
@@ -149,7 +148,8 @@ the keys, in `~/airlog_keys.json` (private file). Deleting it unpairs all phones
    Tailscale, not yet from the app. Pairing by code and by remote worked, and night mode was switched back after the press.
    23 commands covering every setting, with fan 1 and 10, humidity 30 and 70, a 5–355° range, a fixed direction and a
    timer of 15 and 540 minutes, were each confirmed in 0.3–1.2 s. The slowest was going back to fan AUTO.
-5. The screens: separate design.
+5. The screens: separate design, `2026-12-28-state-controls-design.md`. It adds `airflow` and
+   the list of paired phones to the API.
 
 ## Tests
 
@@ -163,5 +163,6 @@ the keys, in `~/airlog_keys.json` (private file). Deleting it unpairs all phones
 - Night mode is the button to press, because it is easy to see and to undo.
 - Times and limits: 60 s, 2 min, 5 tries, 30 commands a minute, 5 s for confirmation.
 - Humidifier on/off is a separate setting from the target humidity.
-- One file unpairs all phones; there is no list of phones.
-- Airflow direction is left out, as it was not on the user's list.
+- One file unpairs all phones.
+- Airflow direction and a list of paired phones were left out at first; the user added both on 28 December 2026 (see
+  `2026-12-28-state-controls-design.md`, which also changes the format of `~/airlog_keys.json`).
