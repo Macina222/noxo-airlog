@@ -85,7 +85,7 @@ A phone that is not paired sees the cards read-only, with this card at the top o
 
 A bottom sheet like "What's changed", opened from the card or from Settings.
 
-1. It starts pairing by remote at once: "Press night mode on the purifier's remote, once." with a 60 s countdown. The app
+1. It starts pairing by remote at once: "Press night mode on the purifier's remote, once. Night mode goes back to how it was by itself." with a 60 s countdown. The app
    asks the collector every second. The collector switches night mode back by itself.
 2. "No remote? Use a code" replaces it with a field for the 6-digit code and a 2-minute countdown. The text says where the
    code is: in a notification on the collector phone, or from `python setup.py --code` on any collector.

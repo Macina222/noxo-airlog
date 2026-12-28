@@ -210,6 +210,26 @@ tap **Test connection**. `http://` and port `8000` are added for you.
 Not connecting? Check that Tailscale is on, on both devices, and that the collector is running
 (`systemctl --user status dyson-collector` on Linux, the `logs` folder in `~/DysonData`, or `~/logger.log` on a phone).
 
+## Control from the app
+
+*Optional.* The **State** tab can change the purifier's settings: power, fan, airflow, night mode, humidifier,
+oscillation and sleep timer. Each phone has to be paired once, and it works only over Tailscale. Reading the data
+needs no pairing.
+
+Tap **Pair now** on State (or **Settings → Advanced → Paired phones → Pair this phone**), then:
+
+- **With the purifier's remote:** press night mode once within a minute. Night mode goes back to how it was by itself.
+- **Without it:** tap **No remote? Use a code** and type the 6-digit code. A collector phone shows it as a notification.
+  On any collector you can also print it:
+
+```bash
+cd ~/noxo-airlog/collector
+python setup.py --code       # Pi / Linux / macOS: ~/dyson-venv/bin/python · Windows: py
+```
+
+**Settings → Advanced → Paired phones** lists the phones by model, and any of them can remove any other, for example a lost
+one. To unpair all phones at once, delete `~/airlog_keys.json` on the collector.
+
 ## Update the collector
 
 The app and the collector are updated separately. When the app needs newer collector files, it shows
