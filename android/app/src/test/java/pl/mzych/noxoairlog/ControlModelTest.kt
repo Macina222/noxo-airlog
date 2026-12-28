@@ -3,6 +3,7 @@ package pl.mzych.noxoairlog
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -26,7 +27,7 @@ class ControlModelTest : CollectorTest() {
 
     private val sent get() = requests.filter { it.line.startsWith("POST") }.map { it.body }
 
-    private fun test(block: suspend CoroutineScope.(ControlModel) -> Unit) = runBlocking {
+    private fun <T> test(block: suspend CoroutineScope.(ControlModel) -> T): T = runBlocking {
         val model = ControlModel(newControl(), this, stepDelayMs = 50)
         model.refresh()
         block(model)
@@ -121,5 +122,59 @@ class ControlModelTest : CollectorTest() {
         info = info.replace("\"connected\": true", "\"connected\": false")
         model.refresh()
         assertNull(model.state)
+    }
+
+    // ── the pairing card ──
+
+    @After fun forgetLater() = ControlModel.forgetLater()
+
+    private val notPaired = """{"supported": true, "connected": true, "paired": false}"""
+
+    @Test fun pairCardShowsOnlyWhenPairingCanWork() {
+        assertFalse(test { it.showPairCard })
+        info = notPaired
+        assertTrue(test { it.showPairCard })
+        for (key in listOf("supported", "connected")) {
+            info = notPaired.replace("\"$key\": true", "\"$key\": false")
+            assertFalse(key, test { it.showPairCard })
+        }
+        info = notPaired
+        demo = true
+        assertFalse(test { it.showPairCard })
+        demo = false
+        url = "http://127.0.0.1:1"
+        assertFalse(test { it.showPairCard })
+    }
+
+    /** Rotating the phone makes a new model. */
+    @Test fun laterLastsUntilTheAppIsStartedAgain() {
+        info = notPaired
+        val before = saved.toMap()
+        assertFalse(test { it.pairLater(); it.showPairCard })
+        assertFalse(test { it.showPairCard })
+        assertEquals(before, saved)
+    }
+
+    @Test fun declinedIsSavedUntilPaired() {
+        info = notPaired
+        assertFalse(test { it.declinePairing(); it.showPairCard })
+        assertFalse(test { it.showPairCard })
+        assertTrue(newControl().pairingDeclined)
+        test { model ->
+            model.pairLater()
+            answer = """{"key": "k"}"""
+            model.control.finishPairing("p1")
+            model.paired()
+            info = notPaired   // removed by another phone
+            model.refresh()
+            assertTrue(model.showPairCard)
+        }
+    }
+
+    @Test fun phoneRemovedByAnotherSeesTheCardAgain() = test { model ->
+        status = 401
+        model.send(NIGHT, Setting.Night(true))
+        settle()
+        assertTrue(model.showPairCard)
     }
 }

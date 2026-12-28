@@ -45,6 +45,27 @@ class ControlModel(val control: PurifierControl, private val scope: CoroutineSco
 
     suspend fun refresh() = oneRequest.withLock {
         info = try { control.fetch() } catch (_: ControlException) { null }
+        declined = control.pairingDeclined
+    }
+
+    private var declined by mutableStateOf(control.pairingDeclined)
+
+    /** Only when pairing can work: not in demo mode, with an old collector, another model, or a purifier that is away. */
+    val showPairCard: Boolean
+        get() = info?.let { it.supported && it.connected && !it.paired } == true && !declined && !later
+
+    /** Until the app is started again. */
+    fun pairLater() { later = true }
+
+    /** Pairing is then only in Settings. */
+    fun declinePairing() {
+        control.pairingDeclined = true
+        declined = true
+    }
+
+    suspend fun paired() {
+        later = false
+        refresh()
     }
 
     /** [delayMs]: wait for more taps on − and + first, and send only the last value. */
@@ -71,6 +92,13 @@ class ControlModel(val control: PurifierControl, private val scope: CoroutineSco
             }
             pending = pending - key
         }
+    }
+
+    companion object {
+        /** Not in the model: rotating the phone makes a new one. */
+        private var later by mutableStateOf(false)
+
+        internal fun forgetLater() { later = false }
     }
 }
 

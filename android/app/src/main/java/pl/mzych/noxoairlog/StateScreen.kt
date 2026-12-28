@@ -100,6 +100,8 @@ fun StateScreen(
             delay(CONTROL_REFRESH_MS)
         }
     }
+    var pairing by rememberSaveable { mutableStateOf(false) }
+    if (pairing) PairSheet(controls, onClose = { pairing = false })
     val data = model.data
     val error = model.error
     if (data == null && error != null) {
@@ -117,6 +119,7 @@ fun StateScreen(
         ) {
             ScreenTitle("Purifier state")
             DataAgeHeader(data, connectionLost = error != null)
+            if (controls.showPairCard) PairCard(controls, onPair = { pairing = true })
             model.tankQuestion?.let { TankQuestionCard(it, model::answerTank) }
             if (data != null) {
                 val warnings = quickLook(data, model.maintenance)
