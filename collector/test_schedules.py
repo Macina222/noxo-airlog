@@ -1,9 +1,12 @@
 """Checks for schedules.py. Run:  python -m unittest discover collector"""
 import os
+import tempfile
 import unittest
 from datetime import date, datetime, timezone
+from pathlib import Path
 from unittest import mock
 
+import notify
 import schedules
 from control import command_data
 from schedules import Schedules, clean, period, sun
@@ -163,6 +166,35 @@ class RunTest(RunCase):
         self.purifier.connected = True
         self.assertEqual(self.go(TUE, "09:00"), [command_data({"fan": 7}), {"nmod": "OFF"}])
         self.assertIsNone(self.shown()["note"])
+
+    def test_push_about_a_missed_period(self):
+        cfg, sent = {"enabled": {"schedule_missed": True}, "quiet_hours": [0, 0]}, []
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(notify, "STATE_FILE", Path(d) / "state.json"), \
+                mock.patch.object(notify, "evaluate", side_effect=lambda c, s, n: [("schedule_missed", notify.rule_schedule_missed(s))]), \
+                mock.patch.object(notify, "send", side_effect=lambda *a: sent.append(a[2])):
+            notify.run_once(cfg)   # no schedules yet
+            self.save()
+            self.purifier.connected = False
+            self.go(MON, "23:30")
+            notify.run_once(cfg)
+            self.assertEqual(sent, [])   # it can still work
+            self.go(TUE, "07:00")
+            for _ in range(3):
+                notify.run_once(cfg)
+            self.assertEqual(sent, ["23:30 → 07:00: the purifier is not connected."])
+            self.go(TUE, "23:30")
+            notify.run_once(cfg)
+            self.go(date(2026, 12, 30), "07:00")
+            for _ in range(3):
+                notify.run_once(cfg)
+            self.assertEqual(len(sent), 2)   # the next night is told again
+            self.purifier.connected = True
+            self.purifier.change({"fpwr": "OFF"}, "PRC")
+            self.go(date(2026, 12, 30), "23:30")
+            self.go(date(2026, 12, 31), "07:00")
+            for _ in range(3):
+                notify.run_once(cfg)
+            self.assertEqual(len(sent), 2)   # it was only off
 
     def test_whole_period_missed(self):
         self.save()

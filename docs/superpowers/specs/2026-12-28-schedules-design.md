@@ -63,4 +63,7 @@ A file that can't be read is kept as `airlog_schedules.json.broken`.
 
 ## Left out
 
-Names for schedules, airflow direction and custom oscillation ranges in them, start at the alarm, pushes about failures.
+Names for schedules, airflow direction and custom oscillation ranges in them, start at the alarm, pushes about the start and the end.
+
+Added on 29 December: `notify.py`'s `rule_schedule_missed` sends one push after a period that ended without all its settings
+(`missed`), not when the purifier was just off.

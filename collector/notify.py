@@ -25,6 +25,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from api import TANK_MERGE_S, build_events_payload, load_rows, read_battery, tank_events  # noqa: E402  (same directory on the phone)
 from control import ControlError, _load_keys  # noqa: E402
+import schedules  # noqa: E402
 
 HOME = Path.home()
 CONFIG_FILE = HOME / "notify_config.json"
@@ -50,6 +51,7 @@ DEFAULT_CONFIG = {
         "collector_power": True,
         "collector_stale": True,
         "new_phone": True,
+        "schedule_missed": True,
         "forecast_storm": True,
         "forecast_gusts": True,
         "forecast_smog": True,
@@ -486,6 +488,27 @@ def rule_new_phone(state: dict) -> dict | None:
     }
 
 
+def rule_schedule_missed(state: dict) -> dict:
+    """A schedule's period ended and the purifier did not take all of its settings. One that only waited for the
+    purifier to be turned on is not here (see `missed` in schedules.py)."""
+    data = load_json(Path(schedules.FILE), {})
+    missed = [s for s in data.get("schedules", []) if s["id"] in data["missed"]]
+    starts = {s["id"]: data["done"].get(s["id"]) for s in missed}
+    known = state.setdefault("_missed", starts)
+    new = [s for s in missed if known.get(s["id"]) != starts[s["id"]]]
+    return {
+        "firing": bool(new),
+        "clear": True,   # the next period is a new episode
+        "title": "Schedule didn't work",
+        "message": "\n".join(f"{s['start'].capitalize()} → {s['end']}: {data['missed'][s['id']]}." for s in new),
+        "priority": 3,
+        "tags": ["warning"],
+        "recovery": None,
+        "click": "noxoairlog://state",
+        "on_sent": lambda: state.update(_missed=starts),
+    }
+
+
 # ----------------------------------------------------------------------- engine
 
 def in_quiet_hours(cfg: dict, now: datetime) -> bool:
@@ -512,6 +535,7 @@ def evaluate(cfg: dict, state: dict, now: datetime) -> list[tuple[str, dict]]:
     results["collector_stale"] = rule_collector_stale(rows, now, cfg)
     results["collector_power"] = rule_collector_power(state, now, cfg)
     results["new_phone"] = rule_new_phone(state)
+    results["schedule_missed"] = rule_schedule_missed(state)
 
     forecast_keys = ("forecast_storm", "forecast_gusts", "forecast_smog", "forecast_airing")
     if any(cfg["enabled"].get(k) for k in forecast_keys):
