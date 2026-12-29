@@ -441,8 +441,8 @@ AI Briefing.
 ## Przyszłe zadania (zapisane 3 grudnia 2026)
 
 ### Ikona aplikacji ✅ (3 grudnia 2026)
-Zrobione: `res/drawable/ic_launcher_foreground.xml` (wektor Air, #2C4374, ×2,2 w strefie bezpiecznej),
-`ic_launcher_background.xml` (#DCE2FF); ten sam wektor jako `<monochrome>`. Pierwotny plan — ikona ta sama co w Settings → About:
+Zrobione: `res/drawable/ic_launcher_foreground.xml` (wektor Air, #FFFFFF, ×2,2 w strefie bezpiecznej),
+`ic_launcher_background.xml` (#6D4AFF, fiolet Noxo); ten sam wektor jako `<monochrome>`. Pierwotny plan — ikona ta sama co w Settings → About:
 ikona wiatru `Icons.Rounded.Air` w kółku w kolorze `primaryContainer` (zgodnie z decyzją użytkownika „ikona ta co
 w About jest w porządku”). Do zrobienia: adaptive icon (`res/drawable/ic_launcher_foreground.xml` z wektorem Air,
 tło w kolorze motywu) + wersja monochromatyczna dla ikon tematycznych Androida 13+ (`<monochrome>`).
