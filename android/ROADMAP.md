@@ -392,6 +392,31 @@ Droga: aplikacja → `api.py` → `logger.py` → MQTT `{root}/{serial}/command`
 7. **Testy**: złe wartości, zły podpis, powtórzona komenda, brak połączenia, potem każda funkcja na urządzeniu.
    Na start tylko PH04.
 
+### Wersja 2.1 i dalej — pomysły (zapisane 29 grudnia 2026)
+
+**Spodobały się użytkownikowi, kandydaci na 2.1:**
+1. **Kopia historii i eksport CSV** (szerzej w Etapie 5, „Kopia zapasowa historii”): pełna historia jest dziś tylko na collectorze.
+2. **Jedne progi alarmowe**: progi z Settings nie zmieniają powiadomień push, bo `notify.py` czyta własne z `~/notify_config.json`.
+
+**Użytkownik ma zastrzeżenia, decyzja później:**
+
+3. **Boost „oczyść powietrze”**: według użytkownika dość zbędny, bo jest tryb Auto Dysona. Jego pomysł zamiast tego: podczas skoku
+   zaproponować zmianę na Auto. Dane z 28 listopada – 14 grudnia: 65 okresów powyżej limitów (PM2.5, VOC, HCHO), a wentylator
+   na ręcznym biegu 5–8 tylko w 3 z nich (raz przez kilka minut). W 3 innych ktoś włączył bieg 10, więc wtedy nie proponować.
+4. **Kafelki w szybkich ustawieniach Androida i przyciski na widżetach**: każde dotknięcie musiałoby też włączać Tailscale. Da się to
+   zrobić, ale nie wiadomo, czy warto tak często go włączać i wyłączać.
+
+**Użytkownik nie podjął jeszcze decyzji (zrobi to później):**
+
+5. **Pyłki w Outside**: Open-Meteo podaje je dla Warszawy na ok. 3 dni (sprawdzone: brzoza, trawy, olcha).
+6. **Raport nocny** rano (powietrze w nocy) i push, że raport miesięczny jest gotowy.
+7. **Tryb „poza domem”**: wymaga lokalizacji w tle.
+8. **Dane dla Home Assistant** przez MQTT discovery, na początek same odczyty, bez sterowania.
+
+**Odradzane, też bez decyzji użytkownika:** reguła „wysoki PM2.5 → szybszy wentylator” (Auto było włączone przez 91%
+minut z PM2.5 powyżej 15), ryzyko pleśni (wilgotność ani razu nie przekroczyła 60%), API Airly (regulamin z 2020 roku zakazuje
+budowania własnej bazy z ich danych).
+
 ### Warto, ale MVP przetrwa bez tego
 - Zakładka Outside poza Polską: GIOŚ działa tylko w Polsce → za granicą jakość powietrza z samego Open-Meteo;
   na start wystarczy uczciwy komunikat.
