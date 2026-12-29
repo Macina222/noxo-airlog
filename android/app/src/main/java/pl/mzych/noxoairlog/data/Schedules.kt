@@ -4,7 +4,6 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.time.DayOfWeek
 import java.time.Instant
-import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
@@ -119,7 +118,7 @@ private val HM = DateTimeFormatter.ofPattern("HH:mm")
 fun statusText(s: Schedule, now: Long, zone: ZoneId): String? {
     val (start, end) = s.next?.let { (a, b) -> Instant.ofEpochSecond(a).atZone(zone) to Instant.ofEpochSecond(b).atZone(zone) } ?: return null
     if (s.active) return "On now, until ${HM.format(end)}"
-    val today = LocalDate.ofInstant(Instant.ofEpochSecond(now), zone)
+    val today = Instant.ofEpochSecond(now).atZone(zone).toLocalDate()   // LocalDate.ofInstant needs Android 14
     val day = when (start.toLocalDate()) {
         today -> "today"
         today.plusDays(1) -> "tomorrow"
