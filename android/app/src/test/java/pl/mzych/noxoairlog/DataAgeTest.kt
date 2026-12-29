@@ -8,7 +8,9 @@ import org.junit.Test
 import pl.mzych.noxoairlog.data.isStale
 import pl.mzych.noxoairlog.data.parseNow
 import pl.mzych.noxoairlog.data.roughAge
+import pl.mzych.noxoairlog.data.readAt
 import java.io.File
+import java.time.LocalDate
 import javax.xml.parsers.DocumentBuilderFactory
 
 class DataAgeTest {
@@ -27,6 +29,12 @@ class DataAgeTest {
     @Test fun readingsAreStaleFrom15Minutes() {
         assertFalse(nowAged(899).isStale)
         assertTrue(nowAged(900).isStale)
+    }
+
+    @Test fun theDateIsLeftOutToday() {
+        val now = parseNow(JSONObject(File("src/main/assets/demo/now.json").readText()).put("timestamp_display", "05 Jan 2027, 16:39"))
+        assertEquals("16:39", now.readAt(LocalDate.of(2027, 1, 5)))
+        assertEquals("05 Jan 2027, 16:39", now.readAt(LocalDate.of(2027, 1, 6)))
     }
 
     /** The app promises that readings stay on the user's devices: only the settings file may go to Google. */

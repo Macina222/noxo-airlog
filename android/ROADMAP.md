@@ -409,17 +409,21 @@ Droga: aplikacja → `api.py` → `logger.py` → MQTT `{root}/{serial}/command`
    0 °C, 49% przy −5, 44% przy −10) i rada, gdy cel nawilżacza jest wyższy. Wcześniej granicą był punkt rosy 12 °C, ok. 57%,
    niezależnie od pogody.
 
+5. ✅ **Szlif** (29 grudnia 2026, projekt `docs/superpowers/specs/2026-12-29-polish-design.md`): ostatni odczyt od razu po starcie i bez
+   sieci, zrozumiałe błędy, ciemny ekran startowy, duża czcionka, okrągłe osie wykresów, prostsze teksty, wibracje; komunikat
+   autora tylko w About. Przed wydaniem na prawdziwym telefonie: wibracje, TalkBack, podpisany APK.
+
 **Użytkownik ma zastrzeżenia, decyzja później:**
 
-5. **Kafelki w szybkich ustawieniach Androida i przyciski na widżetach**: każde dotknięcie musiałoby też włączać Tailscale. Da się to
+6. **Kafelki w szybkich ustawieniach Androida i przyciski na widżetach**: każde dotknięcie musiałoby też włączać Tailscale. Da się to
    zrobić, ale nie wiadomo, czy warto tak często go włączać i wyłączać.
 
 **Użytkownik nie podjął jeszcze decyzji (zrobi to później):**
 
-6. **Pyłki w Outside**: Open-Meteo podaje je dla Warszawy na ok. 3 dni (sprawdzone: brzoza, trawy, olcha).
-7. **Raport nocny** rano (powietrze w nocy) i push, że raport miesięczny jest gotowy.
-8. **Tryb „poza domem”**: wymaga lokalizacji w tle.
-9. **Dane dla Home Assistant** przez MQTT discovery, na początek same odczyty, bez sterowania.
+7. **Pyłki w Outside**: Open-Meteo podaje je dla Warszawy na ok. 3 dni (sprawdzone: brzoza, trawy, olcha).
+8. **Raport nocny** rano (powietrze w nocy) i push, że raport miesięczny jest gotowy.
+9. **Tryb „poza domem”**: wymaga lokalizacji w tle.
+10. **Dane dla Home Assistant** przez MQTT discovery, na początek same odczyty, bez sterowania.
 
 **Odradzane, też bez decyzji użytkownika:** reguła „wysoki PM2.5 → szybszy wentylator” (Auto było włączone przez 91%
 minut z PM2.5 powyżej 15), API Airly (regulamin z 2020 roku zakazuje
@@ -522,7 +526,7 @@ z `app/build.gradle.kts` (np. `versionName = "1.1"` → tag `v1.1`), wydanie nie
 ## Etap 5 — Dodatki
 
 - **Nagłówek z werdyktem** jak w dashboardzie (`build_verdict`): jedno zdanie „co teraz najważniejsze” nad zakładkami.
-- **Działanie offline po restarcie**: zapamiętanie ostatniego `/api/now` na dysku, żeby po uruchomieniu nie było szkieletu.
+- ✅ **Działanie offline po restarcie** (29 grudnia 2026, `data/NowCache.kt`).
 - **Kopia zapasowa historii** (zapisane 25 grudnia 2026; Syncthing nie jest już używany, więc pełna historia jest tylko
   na collectorze i, w okrojonej wersji, w aplikacji): Google Drive, Dropbox i/lub ręczny eksport danych. Do ustalenia
   przy starcie: co wchodzi do kopii, czy robi ją aplikacja czy collector, i jak ją przywrócić.

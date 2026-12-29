@@ -3,6 +3,7 @@ package pl.mzych.noxoairlog
 import pl.mzych.noxoairlog.data.TileTarget
 import pl.mzych.noxoairlog.widget.WidgetStore
 import pl.mzych.noxoairlog.widget.refreshWidgetsNow
+import android.app.UiModeManager
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -48,6 +49,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import android.graphics.Color
@@ -64,8 +66,6 @@ import pl.mzych.noxoairlog.data.ThemeMode
 import pl.mzych.noxoairlog.ui.theme.NoxoAirLogTheme
 import pl.mzych.noxoairlog.data.quickLook
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.rounded.Science
-import androidx.compose.material3.OutlinedIconButton
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.TopAppBarDefaults
@@ -105,10 +105,19 @@ class MainActivity : ComponentActivity() {
                 ThemeMode.LIGHT -> false
                 ThemeMode.DARK -> true
             }
-            // Status / navigation bar icons must match the app's theme, not the phone's.
-            LaunchedEffect(dark) {
+            // Status / navigation bar icons must match the app's theme, not the phone's. Again after uiMode changes: the
+            // system sets them back then.
+            LaunchedEffect(dark, LocalConfiguration.current.uiMode) {
                 val style = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { dark }
                 enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
+            }
+            // The system draws the start screen: it has to know the theme chosen here.
+            LaunchedEffect(AppSettings.themeMode) {
+                getSystemService(UiModeManager::class.java).setApplicationNightMode(when (AppSettings.themeMode) {
+                    ThemeMode.SYSTEM -> UiModeManager.MODE_NIGHT_AUTO   // for an app: like the phone
+                    ThemeMode.LIGHT -> UiModeManager.MODE_NIGHT_NO
+                    ThemeMode.DARK -> UiModeManager.MODE_NIGHT_YES
+                })
             }
             // The widgets follow these settings too.
             LaunchedEffect(AppSettings.themeMode, AppSettings.dynamicColor, AppSettings.collectorSet, AppSettings.demoMode) {
@@ -133,6 +142,7 @@ fun DysonApp(linkedTab: AppTab? = null, onLinkOpened: () -> Unit = {}) {
     // Now-screen data lives here, so it is kept (and refreshed) while other tabs are open.
     val nowModel = rememberNowModel()
     val controlModel = rememberControlModel()
+    ControlHaptics(controlModel)
     // Outdoor data for the Tips tab, also kept across tab switches.
     val tipsModel = rememberTipsModel()
     // A link (the tank-question push) opens its tab over whatever page was open.
@@ -185,10 +195,6 @@ fun DysonApp(linkedTab: AppTab? = null, onLinkOpened: () -> Unit = {}) {
         guideBack = BackPreview()
         guideOpen = true
     }
-    // The beta notice shows once per app start until "Don't show again" is ticked.
-    var betaNoticeClosed by rememberSaveable { mutableStateOf(false) }
-    // Opened from the flask button in the header, at any time.
-    var betaNoticeOpen by rememberSaveable { mutableStateOf(false) }
     // "Update the collector" pop-up: "Later" hides it until the next app start.
     var updateNoticeClosed by rememberSaveable { mutableStateOf(false) }
     // "What's changed" after an app update; empty = nothing to show.
@@ -275,7 +281,6 @@ fun DysonApp(linkedTab: AppTab? = null, onLinkOpened: () -> Unit = {}) {
             onOpenGuide = openGuide,
             onTryDemo = startDemo,
             onExitDemo = exitDemo,
-            onOpenBeta = { betaNoticeOpen = true },
             modifier = Modifier.predictiveBack(tabBack, strength = 0.5f),
         )
         // First run (fresh install): Welcome over the tabs until Skip or a finished setup.
@@ -287,15 +292,7 @@ fun DysonApp(linkedTab: AppTab? = null, onLinkOpened: () -> Unit = {}) {
                 onSkip = AppSettings::markOnboardingSeen,
             )
         }
-        if (betaNoticeOpen || !showWelcome(AppSettings.collectorUrl, AppSettings.onboardingSeen || AppSettings.demoMode) && !guideOpen && !learnMoreOpen &&
-            !AppSettings.betaNoticeHidden && !betaNoticeClosed
-        ) {
-            BetaNoticeDialog(onClose = { dontShowAgain ->
-                if (dontShowAgain) AppSettings.hideBetaNotice()
-                betaNoticeClosed = true
-                betaNoticeOpen = false
-            })
-        } else if (whatsChanged.isNotEmpty() && !AppSettings.demoMode && !guideOpen && !learnMoreOpen &&
+        if (whatsChanged.isNotEmpty() && !AppSettings.demoMode && !guideOpen && !learnMoreOpen &&
             !showWelcome(AppSettings.collectorUrl, AppSettings.onboardingSeen)
         ) {
             WhatsChangedSheet(whatsChanged, onClose = {
@@ -417,7 +414,6 @@ private fun MainTabs(
     onOpenGuide: () -> Unit,
     onTryDemo: () -> Unit,
     onExitDemo: () -> Unit,
-    onOpenBeta: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val motion = MaterialTheme.motionScheme
@@ -430,15 +426,10 @@ private fun MainTabs(
     // underneath it and end with BottomBarSpacer() so their last card can be scrolled above it.
     Scaffold(
         modifier = modifier.fillMaxSize(),
-        // Header: first-release notice (left), app name (centre), Settings (right) — the same on every tab.
+        // Header: app name (centre), Settings (right) — the same on every tab.
         topBar = {
             CenterAlignedTopAppBar(
                 title = { NoxoLogo() },
-                navigationIcon = {
-                    OutlinedIconButton(onClick = onOpenBeta, modifier = Modifier.padding(start = 8.dp)) {
-                        Icon(Icons.Rounded.Science, contentDescription = "Notice from Author", tint = MaterialTheme.colorScheme.primary)
-                    }
-                },
                 actions = {
                     FilledTonalIconButton(onClick = onOpenSettings, modifier = Modifier.padding(end = 8.dp)) {
                         Icon(Icons.Rounded.Settings, contentDescription = "Settings")

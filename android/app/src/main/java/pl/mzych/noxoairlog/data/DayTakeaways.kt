@@ -24,8 +24,8 @@ data class TakeawayLine(val kind: TakeawayKind, val text: String, val tier: Int 
 
 /** "Instant takeaways" of one day. */
 fun dayTakeaways(s: DayStats): List<TakeawayLine> = buildList {
-    if (s.goodPct >= 98) add(TakeawayLine(TakeawayKind.GOOD, "Good air for %.1f%% of the day.".format(s.goodPct)))
-    else add(TakeawayLine(TakeawayKind.MIXED, "Good for %.1f%% of the day, Moderate or worse during spikes.".format(s.goodPct)))
+    if (s.goodPct >= 98) add(TakeawayLine(TakeawayKind.GOOD, "Good air for ${percent(s.goodPct)} of the day."))
+    else add(TakeawayLine(TakeawayKind.MIXED, "Good for ${percent(s.goodPct)} of the day, Moderate or worse during spikes."))
     s.peak?.let { p ->
         add(TakeawayLine(TakeawayKind.PEAK,
             "Peak: ${POLLUTANT_LABELS[p.key]} ${fmtValue(p.key, p.value)} ${POLLUTANT_UNITS[p.key]} (${TIERS[p.tier].first}) at ${hm(p.t)}.", p.tier))
@@ -35,13 +35,17 @@ fun dayTakeaways(s: DayStats): List<TakeawayLine> = buildList {
     }
     s.mistPct?.let { m ->
         val hum = s.avg["humidity_pct"]?.let { ", humidity averaged %.0f%%".format(it) } ?: ""
-        add(TakeawayLine(TakeawayKind.MIST, "Humidifier misted %.0f%% of the time (~%.1f h)%s.".format(m, s.mistHours, hum)))
+        add(TakeawayLine(TakeawayKind.MIST, (if (m < 0.5) "The humidifier didn't mist"
+            else "Humidifier misted %.0f%% of the time (%.1f h)".format(m, s.mistHours)) + "$hum."))
     }
     val above = s.minutesAbove.filterValues { it >= 1 }
     if (above.isEmpty()) add(TakeawayLine(TakeawayKind.UNDER_LIMITS, "Stayed under all your alert limits."))
     else add(TakeawayLine(TakeawayKind.ABOVE_LIMITS, "Above your limits: " +
         above.entries.joinToString(" · ") { "${POLLUTANT_LABELS[it.key]} ${fmtMinutes(it.value)}" }))
 }
+
+/** "92%", but "99.7%": that is not all of it. */
+private fun percent(v: Double) = (if (v > 99 && v < 100) "%.1f%%" else "%.0f%%").format(v)
 
 private val HM = DateTimeFormatter.ofPattern("HH:mm")
 

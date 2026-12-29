@@ -76,9 +76,6 @@ object AppSettings {
     /** Optional guide steps that were skipped: shown as reminders at the top of Settings until done or dismissed. */
     var pendingSteps by mutableStateOf<Set<String>>(emptySet())
         private set
-    /** "Don't show again" ticked on the beta notice. */
-    var betaNoticeHidden by mutableStateOf(false)
-        private set
     /** "What's changed" opens by itself after an app update; Settings → About has it either way. */
     var showWhatsChanged by mutableStateOf(true)
         private set
@@ -132,7 +129,6 @@ object AppSettings {
         onboardingSeen = prefs.getBoolean("onboarding_seen", false) || collectorUrl.isNotBlank()
         onboardingDevice = CollectorDevice.entries.firstOrNull { it.name == prefs.getString("onboarding_device", null) }
         pendingSteps = prefs.getStringSet("pending_steps", null)?.toSet() ?: emptySet()
-        betaNoticeHidden = prefs.getBoolean("beta_notice_hidden", false)
         showWhatsChanged = prefs.getBoolean("show_whats_changed", true)
         whatsChangedSeen = prefs.getString("whats_changed_seen", null)
         quickTiles = parseQuickTiles(prefs.getString("quick_tiles", null))
@@ -203,11 +199,6 @@ object AppSettings {
     fun setStepPending(id: String, pending: Boolean) {
         pendingSteps = if (pending) pendingSteps + id else pendingSteps - id
         prefs.edit().putStringSet("pending_steps", pendingSteps).apply()
-    }
-
-    fun hideBetaNotice() {
-        betaNoticeHidden = true
-        prefs.edit().putBoolean("beta_notice_hidden", true).apply()
     }
 
     fun updateShowWhatsChanged(on: Boolean) {

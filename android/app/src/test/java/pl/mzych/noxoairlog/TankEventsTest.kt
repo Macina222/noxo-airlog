@@ -83,8 +83,8 @@ class TankEventsTest {
         )
         val asked = predictMaintenance(day)!!.water
         val checked = predictMaintenance(day, TankNotes(checks = listOf(at(1, 12, 3))))!!.water
-        assertTrue(asked.detail, asked.detail.contains("11.9h mist used"))   // 12:03–23:59: counted from the tank going back in
-        assertTrue(checked.detail, checked.detail.contains("24.0h mist used"))   // whole day: no refill
+        assertTrue(asked.detail, asked.detail.contains("misted 11.9 h"))   // 12:03–23:59: counted from the tank going back in
+        assertTrue(checked.detail, checked.detail.contains("misted 24.0 h"))   // whole day: no refill
     }
 
     @Test fun flickerGivesACalibratedCycle() {

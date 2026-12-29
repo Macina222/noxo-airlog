@@ -20,8 +20,8 @@ class PredictionsTest {
         val f = predictMaintenance(rows)!!.filter!!
         // 78 % left × 40 h = 3120 h; it runs 24 h a day → 130 days.
         assertEquals("78%", f.ringMain)
-        assertTrue(f.headline, f.headline.endsWith("(130d / 3120h)"))
-        assertEquals("24.0 h/day active · Calibrated", f.detail)
+        assertEquals("Replace around 4 May 2027", f.headline)
+        assertEquals("About 130 days left", f.detail)
         // The filter before this one does not count.
         val old = (1..20).map { blank.copy(t = rows[0].t - it * 900, powerOn = true, hflr = 2.0) }.reversed()
         assertEquals(f, predictMaintenance(old + rows)!!.filter)
@@ -31,9 +31,15 @@ class PredictionsTest {
         val d = predictMaintenance(rows { blank.copy(cltr = 100.0 - it, wath = 1350.0) })!!.deepClean
         // 98 h on the counter × 40 real hours for each = 3920 h → 163 days.
         assertEquals("98h", d.ringMain)
-        assertTrue(d.headline, d.headline.endsWith("(163d / 98h mist)"))
+        assertEquals("About 163 days left · mists 0.0 h a day", d.detail)
         assertEquals(98 / 1350f, d.progress, 1e-6f)
         assertEquals(false, d.dueSoon)
+    }
+
+    /** No step on the counter yet: the rated life is used, and the card says so. */
+    @Test fun ratedLifeIsARoughEstimate() {
+        val f = predictMaintenance(rows { blank.copy(hflr = 80.0) })!!.filter!!
+        assertEquals("About 146 days left · rough estimate", f.detail)
     }
 
     @Test fun runningDeepCleanShowsItsCountdown() {

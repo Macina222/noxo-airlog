@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <style name="Theme.NoxoAirLog" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowSplashScreenBackground">#FF111318</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">#DCE2FF</item>
+    </style>
+</resources>

@@ -73,6 +73,9 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
+import pl.mzych.noxoairlog.data.REPORT_ZONE
+import pl.mzych.noxoairlog.data.timeTicks
+import pl.mzych.noxoairlog.data.valueTicks
 import pl.mzych.noxoairlog.ui.theme.GoogleSansFlex
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -474,7 +477,13 @@ private fun BigChart(
     val labelStyle = TextStyle(fontFamily = GoogleSansFlex, fontSize = 11.sp, color = labelColor)
     val span = endT - startT
     val long = span > 8 * 86400   // weekdays repeat: show dates
-    val timePattern = if (span <= 26 * 3600) "HH:mm" else if (long) "d MMM" else "EEE HH:mm"
+    val ticks = remember(startT, endT) { timeTicks(startT, endT, REPORT_ZONE) }
+    val timePattern = when {
+        long -> "d MMM"
+        ticks.wholeDays -> "EEE"
+        span <= 26 * 3600 -> "HH:mm"
+        else -> "EEE HH:mm"
+    }
     val bubblePattern = if (long) "d MMM HH:mm" else "EEE HH:mm"
 
     Canvas(
@@ -524,18 +533,16 @@ private fun BigChart(
         fun fmt(v: Double) = "%.${metric.decimals}f".format(v)
 
         // Grid + y labels
-        for (k in 0..3) {
-            val v = lo + (hi - lo) * k / 3
+        for (v in valueTicks(lo, hi, metric.decimals)) {
             val yy = y(v)
             drawLine(grid.copy(alpha = 0.5f), Offset(leftPad, yy), Offset(size.width, yy), 1.dp.toPx())
             val tl = measurer.measure(fmt(v), labelStyle)
             drawText(tl, topLeft = Offset(leftPad - tl.size.width - 6.dp.toPx(), yy - tl.size.height / 2))
         }
         // Time labels
-        for (k in 0..3) {
-            val t = startT + span * k / 3
+        for (t in ticks.times) {
             val tl = measurer.measure(timeFmt(timePattern, t), labelStyle)
-            val xx = (leftPad + w * k / 3 - tl.size.width / 2).coerceIn(leftPad - 4.dp.toPx(), size.width - tl.size.width)
+            val xx = (leftPad + w * (t - startT) / span - tl.size.width / 2).coerceIn(leftPad - 4.dp.toPx(), size.width - tl.size.width)
             drawText(tl, topLeft = Offset(xx, size.height - tl.size.height))
         }
         // Comfort band / limit line

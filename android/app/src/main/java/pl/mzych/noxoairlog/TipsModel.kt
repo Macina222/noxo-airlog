@@ -17,6 +17,7 @@ import pl.mzych.noxoairlog.data.ForecastHour
 import pl.mzych.noxoairlog.data.OutdoorNow
 import pl.mzych.noxoairlog.data.REPORT_ZONE
 import pl.mzych.noxoairlog.data.dayTemperature
+import java.io.IOException
 import pl.mzych.noxoairlog.data.fetchForecast
 import pl.mzych.noxoairlog.data.fetchOutdoorNow
 import java.time.Duration
@@ -24,6 +25,7 @@ import java.time.Instant
 import java.time.LocalDateTime
 
 private const val TIPS_REFRESH_MS = 30 * 60 * 1000L
+private const val TIPS_RETRY_MS = 60 * 1000L
 
 /**
  * Outdoor data for the Tips tab. Lives in DysonApp (like NowModel) so it survives tab switches.
@@ -75,7 +77,7 @@ class TipsModel(private val loader: suspend (lat: Double, lon: Double) -> Pair<O
         while (true) {
             refreshOnce(lat, lon)
             refreshing = false
-            delay(TIPS_REFRESH_MS)
+            delay(if (error == null) TIPS_REFRESH_MS else TIPS_RETRY_MS)
         }
     }
 }
@@ -100,7 +102,10 @@ suspend fun loadOutdoor(
         }
     }
     val o = async { now(lat, lon) }
-    o.await() to f.await()
+    val air = o.await()
+    val hours = f.await()
+    if (hours.isEmpty() && air.pm25 == null && air.pm10 == null && air.tempC == null) throw IOException("No outdoor data")
+    air to hours
 }
 
 /** Creates the TipsModel once; reloads every 30 min, on return to the app when older than that, on pull, and when the home location changes. */

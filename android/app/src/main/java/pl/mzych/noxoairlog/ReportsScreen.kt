@@ -415,7 +415,7 @@ private fun DeltaPill(delta: Double?, unit: String, decimals: Int, higherIsBette
         delta > 0 -> "▲"
         else -> "▼"
     }
-    Row(verticalAlignment = Alignment.CenterVertically) {
+    FlowRow(itemVerticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(
             "$arrow $shown$unit",
             style = MaterialTheme.typography.labelMedium,
@@ -426,7 +426,7 @@ private fun DeltaPill(delta: Double?, unit: String, decimals: Int, higherIsBette
                 .padding(horizontal = 8.dp, vertical = 2.dp),
         )
         if (suffix != null) {
-            Text(suffix, style = MaterialTheme.typography.labelSmall, color = neutral, modifier = Modifier.padding(start = 6.dp))
+            Text(suffix, style = MaterialTheme.typography.labelSmall, color = neutral)
         }
     }
 }
@@ -454,7 +454,7 @@ private fun ScoreCard(cur: DayStats, prev: DayStats?, vsText: String, noun: Stri
                 Text(title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
                 Text("of the time in Dyson's Good tier", style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
-                DeltaPill(diff(good, prev?.goodPct), " pp", 1, higherIsBetter = true, suffix = vsText)
+                DeltaPill(diff(good, prev?.goodPct), " pts", 1, higherIsBetter = true, suffix = vsText)
             }
             Icon(tierFace(faceTier), contentDescription = null, modifier = Modifier.size(40.dp),
                 tint = MaterialTheme.colorScheme.primary)
@@ -522,7 +522,7 @@ private fun KpiGrid(cur: DayStats, prev: DayStats?) {
             }
         }
         KpiCard(Icons.Rounded.Opacity, "Mist duty", cur.mistPct?.let { "%.0f%%".format(it) } ?: "—", Modifier.weight(1f)) {
-            DeltaPill(diff(cur.mistPct, prev?.mistPct), " pp", 0, higherIsBetter = null)
+            DeltaPill(diff(cur.mistPct, prev?.mistPct), " pts", 0, higherIsBetter = null)
         }
     }
 }
@@ -699,19 +699,22 @@ private fun HourStripCard(cur: DayStats, prev: DayStats?, isToday: Boolean) {
     ReportCard {
         CardHeader(Icons.Rounded.ViewTimeline, "Through the day")
         HourRow(cur.hourlySeverity, height = 30, future = if (isToday) nowHour else 24)
-        Row(Modifier.fillMaxWidth()) {
-            listOf("00", "06", "12", "18", "24").forEachIndexed { i, s ->
-                Text(s, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = if (i == 0) TextAlign.Start else if (i == 4) TextAlign.End else TextAlign.Center,
-                    modifier = Modifier.weight(1f))
-            }
-        }
+        HourLabels()
         if (prev != null) {
             Text(if (isToday) "Yesterday" else "Day before", style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
             HourRow(prev.hourlySeverity, height = 10, future = 24)
         }
     }
+}
+
+/** Under 24 hour tiles: each label starts where its hour does. */
+@Composable
+private fun HourLabels(modifier: Modifier = Modifier) = Box(modifier.fillMaxWidth()) {
+    @Composable fun label(text: String, m: Modifier = Modifier) =
+        Text(text, m, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Row { listOf("00", "06", "12", "18").forEach { label(it, Modifier.weight(1f)) } }
+    label("24", Modifier.align(Alignment.TopEnd))
 }
 
 /** 24 tiles coloured by each hour's average tier; hours still to come (today) are left empty. */
@@ -1066,7 +1069,7 @@ private fun UsageCards(m: MonthlyReport) {
             Text(u.filterUsedPct?.let { "−%.0f%%".format(it) } ?: "—", style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.SemiBold)
             // Less filter wear than last month is good.
-            DeltaPill(diff(u.filterUsedPct, p?.filterUsedPct), " pp", 0, higherIsBetter = false)
+            DeltaPill(diff(u.filterUsedPct, p?.filterUsedPct), " pts", 0, higherIsBetter = false)
             if (u.filterReplaced) {
                 UsageLine(Icons.Rounded.Autorenew, "Replaced this month", GOOD_GREEN)
             } else if (u.filterStart != null && u.filterEnd != null) {
@@ -1197,13 +1200,7 @@ private fun RoutineCard(m: MonthlyReport) {
                 }
             }
         }
-        Row(Modifier.padding(start = 30.dp)) {
-            listOf("00", "06", "12", "18", "24").forEachIndexed { i, s ->
-                Text(s, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = if (i == 0) TextAlign.Start else if (i == 4) TextAlign.End else TextAlign.Center,
-                    modifier = Modifier.weight(1f))
-            }
-        }
+        HourLabels(Modifier.padding(start = 30.dp))
         val fmt = when (metric) { "voc", "nox" -> "%.1f"; "hcho" -> "%.3f"; else -> "%.0f" }
         ScaleLegend(stops, fmt.format(lo), "${fmt.format(hi)} $unit · ${routineLabel(metric)}")
     }

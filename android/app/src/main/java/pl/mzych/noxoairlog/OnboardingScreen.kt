@@ -79,6 +79,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -88,6 +89,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import pl.mzych.noxoairlog.data.roughAge
 import pl.mzych.noxoairlog.data.AppSettings
+import pl.mzych.noxoairlog.data.connectionMessage
 import pl.mzych.noxoairlog.data.CollectorDevice
 import pl.mzych.noxoairlog.data.GuideStep
 import pl.mzych.noxoairlog.data.StepId
@@ -452,6 +454,7 @@ private fun NoteBox(text: String, privacy: Boolean) {
 private fun ConnectApp(onFinished: () -> Unit) {
     val scope = rememberCoroutineScope()
     var url by rememberSaveable { mutableStateOf(AppSettings.collectorUrl) }
+    val context = LocalContext.current
     var testing by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
     // The address the result belongs to: a test still running for an older address must not unlock Finish.
@@ -481,8 +484,7 @@ private fun ConnectApp(onFinished: () -> Unit) {
                         val tested = url
                         val r = runCatching { testCollector(normalizeCollectorUrl(tested)) }.fold(
                             onSuccess = { true to "Connected · last reading ${roughAge(it.ageSeconds)} ago" },
-                            onFailure = { false to ((it.message ?: it.javaClass.simpleName) +
-                                "\nIs Tailscale on, on this phone and on the collector?") },
+                            onFailure = { false to connectionMessage(context, it, normalizeCollectorUrl(tested)) },
                         )
                         if (tested == url) { result = r; testedUrl = tested }
                         testing = false

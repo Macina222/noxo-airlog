@@ -20,6 +20,7 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.Speed
@@ -210,9 +211,10 @@ internal fun QuickTilesPlaceholder(onClick: (() -> Unit)?) {
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(horizontal = 18.dp, vertical = 20.dp),
     ) {
-        Text("Press ", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Icon(Icons.Rounded.Edit, contentDescription = "pencil", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
-        Text(" to customize your Quick Tiles", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (onClick != null) Icon(Icons.Rounded.Add, contentDescription = null, tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(end = 8.dp).size(20.dp))
+        Text(if (onClick != null) "Choose your quick tiles" else "No tiles chosen yet",
+            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 

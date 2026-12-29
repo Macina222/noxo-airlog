@@ -301,7 +301,7 @@ internal fun InsideRow(pm25: Double?, climate: String?, comparison: String?) {
                     .joinToString(" · "),
                 style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 2,
             )
-            Text(comparison?.replaceFirstChar { it.uppercase() } ?: "No reading from the purifier",
+            Text(comparison?.replaceFirstChar { it.uppercase() } ?: if (pm25 == null) "No reading from the purifier" else "No outdoor reading to compare",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }

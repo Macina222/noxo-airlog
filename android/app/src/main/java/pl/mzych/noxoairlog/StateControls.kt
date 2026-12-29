@@ -97,6 +97,7 @@ private fun FanCard(now: NowData?, texts: CardTexts?, s: ControlState?, model: C
     var dragged by remember { mutableStateOf<Int?>(null) }
     var askNight by remember { mutableStateOf(false) }
     LaunchedEffect(expanded, night) { if (!expanded || !night) askNight = false }
+    SliderTicks(dragged)
 
     fun send(speed: Level, delayMs: Long = 0) = model.send(ControlKey.FAN, Setting.Fan(speed), delayMs)
     fun step(delta: Int) {
@@ -198,6 +199,7 @@ private fun HumidifierCard(now: NowData?, texts: CardTexts?, s: ControlState?, m
     }
     val shown = (pending as? Setting.Humidity)?.target ?: s?.humidity
     var dragged by remember { mutableStateOf<Int?>(null) }
+    SliderTicks(dragged)
 
     fun send(target: Level, delayMs: Long = 0) = model.send(ControlKey.HUMIDIFIER, Setting.Humidity(target), delayMs)
     fun step(delta: Int) = send(Level.Fixed(humidityStep(shown, on, model.control.lastHumidity, delta)), model.stepDelayMs)
@@ -256,6 +258,7 @@ private fun OscillationCard(texts: CardTexts?, s: ControlState?, model: ControlM
     val shown = pending ?: s?.oscillation
     var customOpen by remember(expanded) { mutableStateOf(false) }   // "Custom" was tapped; nothing is sent until a thumb is moved
     var dragged by remember { mutableStateOf<ClosedFloatingPointRange<Float>?>(null) }
+    SliderTicks(dragged?.let { customRange(it.start, it.endInclusive) })
     val custom = customOpen || shown is Oscillation.Range && shown !in PRESETS
 
     fun send(o: Oscillation) {
@@ -306,6 +309,7 @@ private fun TimerCard(s: ControlState, model: ControlModel, expanded: Boolean, o
     val pending = (model.pending[ControlKey.TIMER] as? Setting.Timer)?.minutes
     val shown = pending ?: s.timerMinutes ?: 0
     var dragged by remember { mutableStateOf<Int?>(null) }   // index in TIMER_STEPS
+    SliderTicks(dragged)
 
     fun send(minutes: Int) = model.send(ControlKey.TIMER, Setting.Timer(minutes))
     fun withEnd(minutes: Int) = listOfNotNull(timerText(minutes), offAt(minutes, ZonedDateTime.now())).joinToString(" ")

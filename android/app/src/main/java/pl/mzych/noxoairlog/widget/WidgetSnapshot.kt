@@ -155,9 +155,8 @@ fun buildSnapshot(
     )
 }
 
-/** The headline's part in brackets does not fit on a widget. */
 private fun MaintenanceInfo.line(kind: WarningKind, amount: String?, alerts: Map<WarningKind, String>) =
-    WidgetUpkeep(kind, amount.orEmpty(), headline.substringBefore(" ("), progress, colorHex, alerts[kind])
+    WidgetUpkeep(kind, amount.orEmpty(), headline, progress, colorHex, alerts[kind])
 
 /** Same colours and words as the climate cards on Now. */
 private fun climate(

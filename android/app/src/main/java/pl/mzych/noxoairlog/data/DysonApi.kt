@@ -79,13 +79,21 @@ private fun getJson(path: String, baseUrl: String? = null): JSONObject {
 }
 
 /** Downloads /api/now on a background thread (Dispatchers.IO) so the screen never freezes. */
-suspend fun fetchNow(): NowData = withContext(Dispatchers.IO) { parseNow(getJson("/api/now")) }
+suspend fun fetchNow(): NowData = parseNow(fetchNowJson())
+
+/** The answer itself, for [NowCache]. */
+suspend fun fetchNowJson(): JSONObject = withContext(Dispatchers.IO) { getJson("/api/now") }
 
 /** Downloads the last [hours] of history, averaged into [stepMin]-minute points. */
-suspend fun fetchHistory(hours: Int = 6, stepMin: Int = 5): History = withContext(Dispatchers.IO) {
-    val points = getJson("/api/history?hours=$hours&step=$stepMin").getJSONArray("points")
+suspend fun fetchHistory(hours: Int = 6, stepMin: Int = 5): History = parseHistory(fetchHistoryJson(hours, stepMin))
+
+suspend fun fetchHistoryJson(hours: Int = 6, stepMin: Int = 5): JSONObject =
+    withContext(Dispatchers.IO) { getJson("/api/history?hours=$hours&step=$stepMin") }
+
+internal fun parseHistory(json: JSONObject): History {
+    val points = json.getJSONArray("points")
     val keys = listOf("pm25", "pm10", "voc", "nox", "hcho", "temp_c", "humidity_pct")
-    keys.associateWith { key ->
+    return keys.associateWith { key ->
         List(points.length()) { i -> points.getJSONObject(i).doubleOrNull(key) }
     }
 }
@@ -138,7 +146,7 @@ internal fun parseNow(json: JSONObject): NowData {
         val p = pollutantsJson.optJSONObject(key) ?: return@mapNotNull null
         Pollutant(
             key = key,
-            label = p.getString("label"),
+            label = POLLUTANT_LABELS.getValue(key),   // the collector writes NO2
             value = p.doubleOrNull("value"),
             unit = p.getString("unit"),
             tier = p.getString("tier"),
@@ -155,7 +163,7 @@ internal fun parseNow(json: JSONObject): NowData {
         aqiTier = aqi.getString("tier"),
         aqiColor = aqi.getString("color"),
         dominantKey = aqi.optString("dominant_key"),
-        dominantLabel = aqi.getString("dominant_label"),
+        dominantLabel = POLLUTANT_LABELS[aqi.optString("dominant_key")] ?: aqi.getString("dominant_label"),
         pollutants = pollutants,
         temperatureC = climate.doubleOrNull("temp_c"),
         tempComfort = climate.rangeOrDefault("temp_comfort_range", 19.0..24.0),

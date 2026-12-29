@@ -296,7 +296,7 @@ class ReportWidget : AirLogWidget(AppTab.REPORTS) {
                         Spacer(GlanceModifier.height(4.dp))
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Box(GlanceModifier.background(tint(hex, old)).cornerRadius(12.dp).padding(horizontal = 8.dp, vertical = 2.dp)) {
-                                FlexText("$arrow %.1f pp".format(abs(d)), 12f, 600, status(hex, old))
+                                FlexText("$arrow %.1f pts".format(abs(d)), 12f, 600, status(hex, old))
                             }
                             Spacer(GlanceModifier.width(6.dp))
                             FlexText("vs yesterday", 11f, 400, role { onSurfaceVariant }, maxWidth = room - 80.dp)

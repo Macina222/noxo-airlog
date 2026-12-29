@@ -14,6 +14,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Air
 import androidx.compose.material.icons.rounded.Code
+import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Feedback
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.ui.platform.LocalUriHandler
@@ -50,6 +51,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
@@ -114,6 +116,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import kotlinx.coroutines.delay
 import pl.mzych.noxoairlog.data.AirScale
 import pl.mzych.noxoairlog.data.AppSettings
+import pl.mzych.noxoairlog.data.connectionMessage
 import pl.mzych.noxoairlog.data.ControlInfo
 import pl.mzych.noxoairlog.data.normalizeCollectorUrl
 import pl.mzych.noxoairlog.data.HistoryStore
@@ -310,14 +313,8 @@ private fun GeneralSection(onEditQuickTiles: () -> Unit) {
             label = { it.label },
             onSelect = AppSettings::updateThemeMode,
         )
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-            Text("Colours from wallpaper", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-            Switch(checked = AppSettings.dynamicColor, onCheckedChange = AppSettings::updateDynamicColor)
-        }
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-            Text("Show What's changed after an update", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-            Switch(checked = AppSettings.showWhatsChanged, onCheckedChange = AppSettings::updateShowWhatsChanged)
-        }
+        SwitchRow("Colours from wallpaper", null, AppSettings.dynamicColor, AppSettings::updateDynamicColor)
+        SwitchRow("Show What's changed after an update", null, AppSettings.showWhatsChanged, AppSettings::updateShowWhatsChanged)
         Text("Default chart range", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp))
         SegmentedChoice(
             options = ChartRange.entries,
@@ -395,6 +392,9 @@ private fun AboutSection(onOpenWhatsInside: () -> Unit, onOpenDataGuide: () -> U
             // The same 6 cards as on the Welcome screen.
             AboutButton(Icons.Rounded.AutoAwesome, "What's inside", onClick = onOpenWhatsInside)
             AboutButton(Icons.Rounded.Sensors, "About the data", onClick = onOpenDataGuide)
+            var noticeOpen by rememberSaveable { mutableStateOf(false) }
+            if (noticeOpen) AuthorNoticeDialog(onClose = { noticeOpen = false })
+            AboutButton(Icons.Rounded.Favorite, "Notice from Author") { noticeOpen = true }
             AboutButton(Icons.Rounded.Code, "Source code on GitHub", external = true) { uriHandler.openUri(GITHUB_URL) }
             AboutButton(Icons.Rounded.Feedback, "Send feedback", external = true) { uriHandler.openUri(FEEDBACK_URL) }
             UpdateCheck(version)
@@ -608,12 +608,12 @@ private fun TailscaleSection() {
 
 /** The whole row switches, so a screen reader reads the text with it. */
 @Composable
-private fun SwitchRow(title: String, text: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+private fun SwitchRow(title: String, text: String?, checked: Boolean, onChange: (Boolean) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.fillMaxWidth().toggleable(checked, role = Role.Switch, onValueChange = onChange)) {
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(checked, role = Role.Switch, onValueChange = onChange)) {
         Column(Modifier.weight(1f).padding(end = 12.dp)) {
             Text(title, style = MaterialTheme.typography.bodyLarge)
-            Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (text != null) Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Switch(checked = checked, onCheckedChange = null)
     }
@@ -655,7 +655,7 @@ private fun CollectorSection(nowModel: NowModel, onOpenGuide: () -> Unit) {
                         testing = true
                         testResult = runCatching { testCollector(normalizeCollectorUrl(url)) }.fold(
                             onSuccess = { true to "Connected · last reading ${roughAge(it.ageSeconds)} ago" },
-                            onFailure = { false to (it.message ?: it.javaClass.simpleName) },
+                            onFailure = { false to connectionMessage(context, it, normalizeCollectorUrl(url)) },
                         )
                         testing = false
                     }

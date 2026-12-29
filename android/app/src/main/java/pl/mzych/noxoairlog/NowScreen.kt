@@ -81,6 +81,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import android.content.Context
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -105,11 +106,18 @@ import pl.mzych.noxoairlog.data.severitySeries
 import pl.mzych.noxoairlog.data.History
 import pl.mzych.noxoairlog.data.NowData
 import pl.mzych.noxoairlog.data.Pollutant
-import pl.mzych.noxoairlog.data.fetchHistory
-import pl.mzych.noxoairlog.data.fetchNow
+import pl.mzych.noxoairlog.data.NowCache
+import pl.mzych.noxoairlog.data.POLLUTANT_LABELS
+import pl.mzych.noxoairlog.data.connectionMessage
+import pl.mzych.noxoairlog.data.fetchHistoryJson
+import pl.mzych.noxoairlog.data.fetchNowJson
+import pl.mzych.noxoairlog.data.isUnreachable
+import pl.mzych.noxoairlog.data.parseHistory
+import pl.mzych.noxoairlog.data.parseNow
 import pl.mzych.noxoairlog.data.isStale
 import pl.mzych.noxoairlog.data.lowerTarget
 import pl.mzych.noxoairlog.data.ongoingSpike
+import pl.mzych.noxoairlog.data.readAt
 import pl.mzych.noxoairlog.data.roughAge
 import pl.mzych.noxoairlog.widget.WidgetStore
 
@@ -134,8 +142,11 @@ class NowModel(private val context: Context) {
     /** Overall severity over the last 6 h (hero card chart); empty until the history is loaded. */
     var severity by mutableStateOf<List<Double?>>(emptyList())
         private set
-    /** Last refresh error; null when the last refresh worked. */
+    /** Why the last refresh failed, with what to do; null when it worked. */
     var error by mutableStateOf<String?>(null)
+        private set
+    /** The collector has answered since the start; until then [data] is the saved reading ([NowCache]) or null. */
+    var live by mutableStateOf(false)
         private set
     /** Bumped after every history sync, so Reports knows to recompute. */
     var historyVersion by mutableIntStateOf(0)
@@ -174,37 +185,67 @@ class NowModel(private val context: Context) {
         retryCount++
     }
 
+    private var source: String? = null   // whose data is shown: a collector's address or the demo
+
+    /** At the start, and never one collector's (or the demo's) data as another's. */
+    private suspend fun showSaved(next: String) {
+        source = next
+        live = false
+        error = null
+        val saved = if (next == DEMO) null else NowCache.load(context, next)
+        data = saved?.first
+        history = saved?.second.orEmpty()
+        severity = emptyList()
+        maintenance = null
+        tankQuestion = null
+        today = null
+    }
+
     /** Fetch now, then every 30 s. Old values stay on screen until new ones arrive. */
     suspend fun refreshForever() {
         var lastRecompute = 0L   // a restart (pull-to-refresh, "Try again", answer) recomputes at once
+        var synced = true
         while (true) {
+            val url = if (AppSettings.demoMode) DEMO else AppSettings.collectorUrl
+            if (url != source) {
+                showSaved(url)
+                lastRecompute = 0L
+            }
             // No collector address yet (new install): nothing to fetch, check again shortly.
             if (!AppSettings.collectorSet) {
                 refreshing = false
                 delay(2_000)
                 continue
             }
+            var unreachable = false
             try {
-                val now = fetchNow()
+                val nowJson = fetchNowJson()
+                val now = parseNow(nowJson)
                 // Charts are a bonus: if history fails, keep the previous history.
-                val newHistory = runCatching { fetchHistory(HISTORY_HOURS) }.getOrNull()
+                val historyJson = runCatching { fetchHistoryJson(HISTORY_HOURS) }.getOrNull()
+                val newHistory = historyJson?.let { runCatching { parseHistory(it) }.getOrNull() }
                 data = now
                 if (newHistory != null) history = newHistory
                 error = null
+                live = true
+                if (newHistory != null && url != DEMO) NowCache.save(context, url, nowJson, historyJson)
             } catch (e: CancellationException) {
                 throw e   // restarted by pull-to-refresh / "Try again": not a connection problem
             } catch (e: Exception) {
-                error = e.message ?: e.javaClass.simpleName
+                unreachable = isUnreachable(e)
+                error = connectionMessage(context, e)
             }
             // Predictions need the full history: fetch only the new rows, then recompute off the UI thread.
             // Every ~10 min only: scanning the whole history every 30 s costs battery.
-            if (System.currentTimeMillis() - lastRecompute >= RECOMPUTE_MS) runCatching {
+            if (System.currentTimeMillis() - lastRecompute >= RECOMPUTE_MS || !synced && !unreachable) runCatching {
                 lastRecompute = System.currentTimeMillis()
-                // Offline: still recompute from the local copy, so "today" moves on after midnight.
-                runCatching { HistoryStore.sync(context) }.onFailure { if (it is CancellationException) throw it }
+                // Offline: still recompute from the local copy, so "today" moves on after midnight. It doesn't wait for
+                // another timeout; the sync comes as soon as the collector answers.
+                synced = !unreachable
+                if (synced) runCatching { HistoryStore.sync(context) }.onFailure { if (it is CancellationException) throw it }
                 val rows = HistoryStore.readings(context)
                 severity = withContext(Dispatchers.Default) { severitySeries(rows) }
-                val fetched = NotesStore.fetch(context)?.tankNotes()
+                val fetched = if (synced) NotesStore.fetch(context)?.tankNotes() else null
                 val notes = fetched ?: NotesStore.cached(context).tankNotes()
                 historyVersion++   // after the notes: the monthly report reads the saved copy
                 maintenance = withContext(Dispatchers.Default) { predictMaintenance(rows, notes) }
@@ -235,6 +276,7 @@ fun rememberNowModel(): NowModel {
     return model
 }
 
+private const val DEMO = "demo"
 private const val REFRESH_MS = 30_000L
 private const val RECOMPUTE_MS = 10 * 60_000L
 private const val HISTORY_HOURS = 6
@@ -244,9 +286,7 @@ private val WARN = Color(0xFFF59E0B)
 private val COLD = Color(0xFF38BDF8)
 
 /** Stand-ins shown while the first /api/now is on its way, so the layout is already there. */
-private val PLACEHOLDER_POLLUTANTS = listOf(
-    "pm25" to "PM2.5", "pm10" to "PM10", "voc" to "VOC", "nox" to "NO2", "hcho" to "HCHO",
-).map { (key, label) ->
+private val PLACEHOLDER_POLLUTANTS = POLLUTANT_LABELS.map { (key, label) ->
     val unit = when (key) { "voc", "nox" -> "index"; "hcho" -> "mg/m³"; else -> "µg/m³" }
     Pollutant(key, label, value = null, unit = unit, tier = "", color = "#94A3B8", goodBelow = null)
 }
@@ -264,7 +304,7 @@ fun NowScreen(
     scroll: ScrollState = rememberScrollState(),
 ) {
     val data = model.data
-    val spike = ongoingSpike(data, model.history, AppSettings.thresholds)
+    val spike = ongoingSpike(data.takeIf { model.live }, model.history, AppSettings.thresholds)
     RefreshControls(controls, visible && (AppSettings.quickTilesVisible && shownTiles(controls).any { it.control } ||
         spike != null && controls.hasControls), model.retryCount)
     val error = model.error
@@ -274,7 +314,7 @@ fun NowScreen(
         // Otherwise the layout: skeleton while data == null, cached values after that.
         else -> RefreshBox(isRefreshing = model.refreshing, onRefresh = model::refresh, modifier = modifier) {
             NowContent(
-                data = data, history = model.history, severity = model.severity, staleError = error,
+                data = data, history = model.history, severity = model.severity, live = model.live, problem = error,
                 autoOffer = { AutoOffer(spike, controls) },
                 quickTiles = { QuickTilesSection(tiles, controls, onEdit = onEditTiles, onOpen = onOpenTile) },
                 scroll = scroll,
@@ -290,7 +330,8 @@ private fun NowContent(
     data: NowData?,
     history: History,
     severity: List<Double?>,
-    staleError: String?,
+    live: Boolean,
+    problem: String?,
     autoOffer: @Composable () -> Unit,
     quickTiles: @Composable () -> Unit,
     scroll: ScrollState,
@@ -308,7 +349,7 @@ private fun NowContent(
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         ScreenTitle("Right now")
-        DataAgeHeader(data, connectionLost = staleError != null)
+        DataAgeHeader(data, live, problem)
 
         AirQualityCard(data, severity, expanded = expanded == "aqi", onToggle = { toggle("aqi") })
         autoOffer()
@@ -361,32 +402,35 @@ private fun NowContent(
     }
 }
 
-/** Under the title of Now and State: when the values are from, and a warning when they are old. */
+/**
+ * Under the title of Now and State: when the values are from, and a warning when they are old. Not [live] = a reading saved
+ * earlier; [problem] = why the last refresh failed.
+ */
 @Composable
-internal fun DataAgeHeader(data: NowData?, connectionLost: Boolean) {
+internal fun DataAgeHeader(data: NowData?, live: Boolean, problem: String?) {
     val c = MaterialTheme.colorScheme
+    val at = data?.readAt(LocalDate.now(REPORT_ZONE))
     Text(
         when {
             data == null -> "Connecting to the collector…"
-            connectionLost -> "Updated ${data.updatedAt}"   // the age stopped counting at the last refresh
-            else -> "Updated ${data.updatedAt} · ${roughAge(data.ageSeconds)} ago"
+            problem != null -> "Updated $at"   // the age stopped counting at the last refresh
+            !live -> "Updated $at · connecting…"
+            else -> "Updated $at · ${roughAge(data.ageSeconds)} ago"
         },
         style = MaterialTheme.typography.bodyMedium,
         color = c.onSurfaceVariant,
     )
     if (data == null) return
     // Refresh failed but we still have older data: keep it and say so quietly.
-    if (connectionLost) {
+    if (problem != null) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Rounded.CloudOff, contentDescription = null, tint = WARN, modifier = Modifier.size(16.dp))
-            Text(
-                "No connection · showing last data",
-                style = MaterialTheme.typography.labelMedium,
-                color = WARN,
-                modifier = Modifier.padding(start = 6.dp),
-            )
+            Icon(Icons.Rounded.CloudOff, contentDescription = null, tint = WARN, modifier = Modifier.size(20.dp))
+            Column(Modifier.padding(start = 8.dp)) {
+                Text("Showing the last reading", style = MaterialTheme.typography.labelLarge)
+                Text(problem, style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant)
+            }
         }
-    } else if (data.isStale) {
+    } else if (live && data.isStale) {
         // The collector answers but has nothing new. Same advice as its push (rule_collector_stale in notify.py).
         Surface(shape = RoundedCornerShape(24.dp), color = c.errorContainer, modifier = Modifier.fillMaxWidth()) {
             Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -467,7 +511,11 @@ private fun AirQualityCard(data: NowData?, severity: List<Double?>, expanded: Bo
                 Text("Good < 1.0", style = MaterialTheme.typography.labelMedium)
                 if (data != null) ExpandArrow(expanded, LocalContentColor.current)
             }
-            if (data == null || severity.count { it != null } < 2) {
+            if (data != null && severity.count { it != null } < 2) {
+                // Not the grey shimmer: the card already has its colour.
+                Box(Modifier.padding(top = 6.dp).fillMaxWidth().height(40.dp)
+                    .background(LocalContentColor.current.copy(alpha = 0.08f), RoundedCornerShape(12.dp)))
+            } else if (data == null) {
                 ShimmerBox(Modifier.padding(top = 6.dp).fillMaxWidth().height(40.dp), RoundedCornerShape(12.dp))
             } else {
                 Sparkline(
@@ -511,7 +559,7 @@ private fun PollutantPill(p: Pollutant, values: List<Double?>, loading: Boolean,
     } else "no history"
 
     Pill(expanded = expanded, onClick = onToggle, details = { PollutantDetails(p, values) }) {
-        Column(Modifier.width(132.dp)) {
+        Column(Modifier.width(labelWidth())) {
             IconLabel(pollutantIcon(p.key), p.label, color)
             ValueLine(valueText, p.unit, loading)
             if (loading) ShimmerBox(Modifier.padding(top = 4.dp).width(56.dp).height(12.dp))
@@ -539,6 +587,10 @@ private fun PollutantPill(p: Pollutant, values: List<Double?>, loading: Boolean,
     }
 }
 
+/** The label side of a pill: wider with large text, so that "Temperature" stays in one piece. */
+@Composable
+private fun labelWidth() = 132.dp * LocalDensity.current.fontScale.coerceIn(1f, 1.6f)
+
 /** Full-width pill: DATA | COMFORT BAR (temperature, humidity). */
 @Composable
 private fun ComfortPill(
@@ -563,7 +615,7 @@ private fun ComfortPill(
         else -> "Optimal" to GOOD
     }
     Pill(expanded = expanded, onClick = onToggle, details = details) {
-        Column(Modifier.width(132.dp)) {
+        Column(Modifier.width(labelWidth())) {
             IconLabel(icon, title, color)
             ValueLine(valueText, unit, loading)
             if (loading) ShimmerBox(Modifier.padding(top = 4.dp).width(56.dp).height(12.dp))

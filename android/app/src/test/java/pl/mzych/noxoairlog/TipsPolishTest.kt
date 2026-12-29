@@ -50,6 +50,14 @@ class TipsPolishTest {
         assertTrue(f.isEmpty())
     }
 
+    /** Offline: "Updated 16:40" over an empty screen would not be true. */
+    @Test
+    fun nothingLoadedIsAnError() = runBlocking {
+        val nothing = pl.mzych.noxoairlog.data.OutdoorNow(null, null, null, null, null, null, null, null)
+        val result = runCatching { loadOutdoor(52.0, 21.0, now = { _, _ -> nothing }, forecast = { _, _ -> error("offline") }) }
+        assertTrue(result.exceptionOrNull() is java.io.IOException)
+    }
+
     @Test
     fun readsSensorIds() {
         val ids = parseSensorIds(res("sensors.json"))

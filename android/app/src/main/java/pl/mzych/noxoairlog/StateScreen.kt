@@ -113,20 +113,21 @@ fun StateScreen(
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             ScreenTitle("Purifier state")
-            DataAgeHeader(data, connectionLost = error != null)
+            DataAgeHeader(data, model.live, error)
             if (controls.showPairCard) PairCard(controls, onPair = { pairing = true })
             model.tankQuestion?.let { TankQuestionCard(it, model::answerTank) }
             if (data != null) {
                 val warnings = quickLook(data, model.maintenance)
                 // Old readings can't say "All good".
-                if (warnings.isNotEmpty() || !data.isStale) QuickLookPill(warnings)
+                if (warnings.isNotEmpty() || model.live && !data.isStale) QuickLookPill(warnings)
             }
 
             SectionTitle("Settings")
             // One open card at a time on the whole tab, like on Now.
             var open by rememberSaveable { mutableStateOf<String?>(null) }
             fun toggle(k: String) { open = if (open == k) null else k }
-            controls.away?.let { Problem(it) }
+            // Without the collector the header already says what to do.
+            if (error == null) controls.away?.let { Problem(it) }
             PowerPill(data, controls)
             ControlCards(data, controls, open, ::toggle)
 
