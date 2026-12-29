@@ -397,25 +397,32 @@ Droga: aplikacja → `api.py` → `logger.py` → MQTT `{root}/{serial}/command`
 **Spodobały się użytkownikowi, kandydaci na 2.1:**
 1. ✅ **Eksport i import historii** (29 grudnia 2026, projekt `docs/superpowers/specs/2026-12-29-history-export-import-design.md`): odczyty
    i notatki w jednym pliku, do przeprowadzki na inny collector albo jako kopia. Dalej ręcznie; automatyczna kopia (Etap 5) jeszcze nie.
-2. **Jedne progi alarmowe**: progi z Settings nie zmieniają powiadomień push, bo `notify.py` czyta własne z `~/notify_config.json`.
+2. ✅ **Jedne progi alarmowe** (29 grudnia 2026): progi z Settings obowiązują na wszystkich sparowanych telefonach i w powiadomieniach push.
+   Wygrywa ostatnia zmiana.
+3. ✅ **Podczas skoku zaproponować Auto** (29 grudnia 2026: karta na Now i treść powiadomienia push; decyzja użytkownika, zamiast boostu, bo Auto Dysona wystarcza). Tylko gdy
+   wentylator jest na ręcznym biegu; nie na biegu 10, bo wtedy ktoś już oczyszcza mocniej. Dane z 28 listopada – 14 grudnia:
+   65 okresów powyżej limitów (PM2.5, VOC, HCHO), a wentylator na ręcznym biegu 5–8 tylko w 3 z nich, więc propozycja będzie rzadka.
+4. ✅ **Limit wilgotności zależny od mrozu** (29 grudnia 2026, według średniej temperatury na najbliższe 24 h; dawniej „ryzyko pleśni”, odradzane, bo powietrze nie przekroczyło 60%; to był zły powód:
+   pleśń zależy od wilgotności przy zimnej ścianie). Policzone z danych i temperatur dla Warszawy (−7,5 do 4,7 °C), próg 80% przy
+   ścianie: dobrze ocieplona ściana (fRsi 0,8) 0% godzin, słabszy narożnik (0,7) 28%, mostek cieplny (0,6) 91%. Aplikacja nie zna
+   ścian, więc bez wskaźnika ryzyka. Zrobione: górna granica „optimal” na Now maleje z mrozem (przy 20,7 °C i fRsi 0,7: 54% przy
+   0 °C, 49% przy −5, 44% przy −10) i rada, gdy cel nawilżacza jest wyższy. Wcześniej granicą był punkt rosy 12 °C, ok. 57%,
+   niezależnie od pogody.
 
 **Użytkownik ma zastrzeżenia, decyzja później:**
 
-3. **Boost „oczyść powietrze”**: według użytkownika dość zbędny, bo jest tryb Auto Dysona. Jego pomysł zamiast tego: podczas skoku
-   zaproponować zmianę na Auto. Dane z 28 listopada – 14 grudnia: 65 okresów powyżej limitów (PM2.5, VOC, HCHO), a wentylator
-   na ręcznym biegu 5–8 tylko w 3 z nich (raz przez kilka minut). W 3 innych ktoś włączył bieg 10, więc wtedy nie proponować.
-4. **Kafelki w szybkich ustawieniach Androida i przyciski na widżetach**: każde dotknięcie musiałoby też włączać Tailscale. Da się to
+5. **Kafelki w szybkich ustawieniach Androida i przyciski na widżetach**: każde dotknięcie musiałoby też włączać Tailscale. Da się to
    zrobić, ale nie wiadomo, czy warto tak często go włączać i wyłączać.
 
 **Użytkownik nie podjął jeszcze decyzji (zrobi to później):**
 
-5. **Pyłki w Outside**: Open-Meteo podaje je dla Warszawy na ok. 3 dni (sprawdzone: brzoza, trawy, olcha).
-6. **Raport nocny** rano (powietrze w nocy) i push, że raport miesięczny jest gotowy.
-7. **Tryb „poza domem”**: wymaga lokalizacji w tle.
-8. **Dane dla Home Assistant** przez MQTT discovery, na początek same odczyty, bez sterowania.
+6. **Pyłki w Outside**: Open-Meteo podaje je dla Warszawy na ok. 3 dni (sprawdzone: brzoza, trawy, olcha).
+7. **Raport nocny** rano (powietrze w nocy) i push, że raport miesięczny jest gotowy.
+8. **Tryb „poza domem”**: wymaga lokalizacji w tle.
+9. **Dane dla Home Assistant** przez MQTT discovery, na początek same odczyty, bez sterowania.
 
 **Odradzane, też bez decyzji użytkownika:** reguła „wysoki PM2.5 → szybszy wentylator” (Auto było włączone przez 91%
-minut z PM2.5 powyżej 15), ryzyko pleśni (wilgotność ani razu nie przekroczyła 60%), API Airly (regulamin z 2020 roku zakazuje
+minut z PM2.5 powyżej 15), API Airly (regulamin z 2020 roku zakazuje
 budowania własnej bazy z ich danych).
 
 ### Warto, ale MVP przetrwa bez tego

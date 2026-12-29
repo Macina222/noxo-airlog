@@ -51,6 +51,7 @@ class ControlCase(unittest.TestCase):
         self.clock = 1000.0
         self.log = io.StringIO()
         for p in (mock.patch.object(control, "KEYS_FILE", self.keys), mock.patch.object(control, "CODE_FILE", self.code),
+                  mock.patch.object(control, "LIMITS_FILE", os.path.join(d.name, "limits.json")),
                   mock.patch.object(control, "_notify_code"), mock.patch.object(control, "CONFIRM_S", 0.05),
                   mock.patch.object(control.time, "monotonic", lambda: self.clock),
                   contextlib.redirect_stdout(self.log), contextlib.redirect_stderr(self.log)):
@@ -382,6 +383,22 @@ class ServerTest(ControlCase):
             status, answer = self.call("POST", "/api/schedules", json.dumps({"save": night}), **auth)
             self.assertEqual((status, len(answer["schedules"]), answer["alarm"]), (200, 1, None))
             self.assertEqual(self.call("GET", "/api/control", **auth)[1]["schedules"], answer["schedules"])
+
+    def test_limits(self):
+        limits = {"pm25": 10.0, "pm10": 45, "voc": 4.0, "nox": 4.0, "hcho": 0.1}
+        self.assertEqual(self.call("POST", "/api/limits", json.dumps(limits))[0], 401)
+        auth = {"Authorization": f"Bearer {self.paired_key()}"}
+        self.assertEqual(self.call("GET", "/api/control", **auth)[1]["limits"], {})
+        self.assertEqual(self.call("POST", "/api/limits", json.dumps(limits), **auth), (200, {"limits": limits}))
+        self.assertEqual(self.call("GET", "/api/control", **auth)[1]["limits"], limits)
+        for wrong in ([], {}, {"pm25": 10.0}, {**limits, "x": 1}, {**limits, "voc": 0}, {**limits, "voc": True},
+                      {**limits, "voc": "4"}, {**limits, "voc": float("nan")}, {**limits, "voc": float("inf")}):
+            self.assertEqual(self.call("POST", "/api/limits", json.dumps(wrong), **auth)[0], 400, wrong)
+        self.assertEqual(control.load_limits(), limits)
+        self.assertNotIn("limits", self.call("GET", "/api/control")[1])
+        with open(control.LIMITS_FILE, "w") as f:
+            f.write("{")
+        self.assertEqual(control.load_limits(), {})
 
     def test_taken_port_only_turns_control_off(self):
         self.assertIsNone(self.control.serve(self.server.server_port))

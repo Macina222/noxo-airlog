@@ -125,6 +125,38 @@ fun cardTexts(d: NowData): CardTexts = CardTexts(
     airflow = d.device.airflow?.replaceFirstChar { it.uppercase() },
 )
 
+enum class LimitsStep { SEND, ADOPT, NONE }
+
+/**
+ * Alert limits are the same on all paired phones and in the push notifications. [mine] are this phone's, [agreed] what it and
+ * the collector last had in common (null = never), [shared] what the collector has now (empty = nothing).
+ * The last change wins. A phone that joins takes the shared ones; the first one sends its own if they were ever changed,
+ * so that defaults don't replace limits written by hand in notify_config.json.
+ */
+fun limitsStep(mine: Map<String, Double>, agreed: Map<String, Double>?, shared: Map<String, Double>): LimitsStep = when {
+    mine == shared -> LimitsStep.NONE
+    agreed != null && mine != agreed -> LimitsStep.SEND
+    shared.isNotEmpty() -> LimitsStep.ADOPT
+    agreed != null || mine != AppSettings.DEFAULT_THRESHOLDS -> LimitsStep.SEND
+    else -> LimitsStep.NONE
+}
+
+/**
+ * The sensor above its limit in every one of the last 3 points (6 min), the worst one when there are more. Null when the
+ * reading is old: the air may be fine by now.
+ */
+fun ongoingSpike(data: NowData?, history: History, thresholds: Map<String, Double>): Pollutant? {
+    if (data == null || data.isStale) return null
+    fun over(p: Pollutant) = (p.value ?: 0.0) / (thresholds[p.key] ?: Double.MAX_VALUE)
+    return data.pollutants.filter { p ->
+        val last = history[p.key].orEmpty().takeLast(3)
+        over(p) > 1 && last.size == 3 && last.all { it != null && it > thresholds.getValue(p.key) }
+    }.maxByOrNull(::over)
+}
+
+/** The manual fan speed to propose Auto for during a spike; null = already Auto, off, or 10, which cleans as fast as it can. */
+fun manualFan(s: ControlState?): Int? = (s?.fan as? Level.Fixed)?.value?.takeIf { s.power == true && it < 10 }
+
 fun controlMessage(e: ControlException): String = when (e.problem) {
     ControlProblem.COLLECTOR_AWAY -> "Can't reach the collector. Check that Tailscale is on."
     ControlProblem.NO_TAILSCALE -> "Control works only over Tailscale. Turn it on, and use the collector's Tailscale address in Settings."

@@ -15,6 +15,7 @@ from pathlib import Path
 from unittest import mock
 
 import api
+import control
 import notify
 
 HEADER = "timestamp_utc,temp_c,humidity_pct,pm25,pm10,pm25_raw,pm10_raw,voc,nox,hcho,hcho_raw,fpwr\n"
@@ -88,6 +89,21 @@ class CsvTest(unittest.TestCase):
 
 
 class NotifyTest(unittest.TestCase):
+    def test_pollutant_push_offers_auto_only_for_a_manual_fan(self):
+        now = datetime(2026, 12, 1, 12, tzinfo=timezone.utc)
+
+        def push(**state):
+            rows = [{"ts": now - timedelta(minutes=m), "pm25": 40.0, "fpwr": "ON", "auto": "OFF", "fnsp": "0004", **state}
+                    for m in range(9, -1, -1)]
+            res = notify.rule_pollutant("indoor_pm25", rows, now, notify.DEFAULT_CONFIG)
+            self.assertTrue(res["firing"])
+            self.assertIn("(peak 40). ", res["message"])
+            return "The fan is on 4: tap to switch it to Auto." in res["message"], res["click"]
+
+        self.assertEqual(push(), (True, "noxoairlog://state"))
+        for state in ({"fnsp": "0010"}, {"fnsp": "AUTO", "auto": "ON"}, {"auto": "ON"}, {"fpwr": "OFF"}, {"fnsp": ""}):
+            self.assertEqual(push(**state), (False, None), state)
+
     def test_quiet_hours_cross_midnight(self):
         cfg = {"quiet_hours": [23, 7]}
         at = lambda h: datetime(2026, 12, 1, h).astimezone()  # noqa: E731
@@ -375,6 +391,18 @@ class PostEventTest(unittest.TestCase):
 
 
 class ConfigTest(unittest.TestCase):
+    def test_limits_from_the_app_win(self):
+        with tempfile.TemporaryDirectory() as d:
+            cfg = Path(d) / "notify_config.json"
+            cfg.write_text('{"topic": "t", "thresholds": {"pm25": 20.0, "voc": 5.0}}')
+            with mock.patch.object(notify, "CONFIG_FILE", cfg), \
+                    mock.patch.object(control, "LIMITS_FILE", str(Path(d) / "limits.json")):
+                self.assertEqual(notify.load_config()["thresholds"], {"pm25": 20.0, "voc": 5.0, "hcho": 0.1})
+                Path(control.LIMITS_FILE).write_text('{"pm25": 10, "pm10": 45, "voc": 3, "nox": 4, "hcho": 0.2}')
+                got = notify.load_config()
+        self.assertEqual([got["thresholds"][k] for k in ("pm25", "voc", "hcho")], [10, 3, 0.2])
+        self.assertEqual(got["topic"], "t")
+
     def test_typo_in_config_names_the_file_and_line(self):
         with tempfile.TemporaryDirectory() as d:
             path = Path(d) / "notify_config.json"

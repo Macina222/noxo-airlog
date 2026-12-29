@@ -24,7 +24,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from api import TANK_MERGE_S, build_events_payload, load_rows, read_battery, tank_events  # noqa: E402  (same directory on the phone)
-from control import ControlError, _load_keys  # noqa: E402
+from control import ControlError, _load_keys, load_limits  # noqa: E402
 import schedules  # noqa: E402
 
 HOME = Path.home()
@@ -118,6 +118,7 @@ def load_config() -> dict:
             cfg[k].update(v)
         else:
             cfg[k] = v
+    cfg["thresholds"].update(load_limits())   # set in the app, so they win over the file
     return cfg
 
 
@@ -337,12 +338,17 @@ def rule_pollutant(key: str, rows: list[dict], now: datetime, cfg: dict) -> dict
         return None  # not enough fresh data to judge
     cur, peak = on[-1], max(on)
     fmt = f"{{:.{dec}f}}"
+    # Same rule in the app: manualFan in data/ControlRules.kt. 10 already cleans as fast as it can.
+    speed = rows[-1]["fnsp"].lstrip("0")
+    manual = rows[-1]["fpwr"] == "ON" and rows[-1]["auto"] != "ON" and speed.isdecimal() and int(speed) < 10
     return {
         "firing": min(on) > thr,
         "clear": bool(off) and max(off) < CLEAR_RATIO * thr,
         "title": f"{label} high indoors: {fmt.format(cur)} {unit}",
         "message": f"Above {fmt.format(thr)} {unit} for {SUSTAIN_MIN}+ min (peak {fmt.format(peak)}). "
-        "Check for cooking, candles or an open window; boost the fan if needed.",
+        + (f"The fan is on {speed}: tap to switch it to Auto." if manual
+           else "Check for cooking, candles or an open window; boost the fan if needed."),
+        "click": "noxoairlog://state" if manual else None,
         "priority": 4 if cur > 2 * thr else 3,
         "tags": ["warning"],
         "recovery": f"{label} back to normal: {fmt.format(cur)} {unit}",

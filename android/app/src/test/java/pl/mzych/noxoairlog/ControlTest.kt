@@ -306,4 +306,16 @@ class ControlTest : CollectorTest() {
         control.remember(null, Setting.Oscillate(Oscillation.Off))
         assertEquals(Oscillation.Range(5, 355), last().third)
     }
+
+    @Test fun limitsAreSentAndRemembered() = runBlocking {
+        pairedWith("abc")
+        val limits = mapOf("pm25" to 10.0, "hcho" to 0.1)
+        respond = { 200 to if (it.line.startsWith("GET")) """{"supported": true, "connected": true, "paired": true, "limits": {}}""" else """{"limits": ${it.body}}""" }
+        val control = newControl()
+        assertEquals(emptyMap<String, Double>(), control.fetch().limits)
+        assertEquals(null, control.agreedLimits)
+        assertEquals(limits, control.sendLimits(limits))
+        control.agreedLimits = limits
+        assertEquals(limits, control.agreedLimits)
+    }
 }

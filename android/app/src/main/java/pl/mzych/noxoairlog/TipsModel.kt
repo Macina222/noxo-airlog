@@ -15,10 +15,13 @@ import kotlinx.coroutines.delay
 import pl.mzych.noxoairlog.data.AppSettings
 import pl.mzych.noxoairlog.data.ForecastHour
 import pl.mzych.noxoairlog.data.OutdoorNow
+import pl.mzych.noxoairlog.data.REPORT_ZONE
+import pl.mzych.noxoairlog.data.dayTemperature
 import pl.mzych.noxoairlog.data.fetchForecast
 import pl.mzych.noxoairlog.data.fetchOutdoorNow
 import java.time.Duration
 import java.time.Instant
+import java.time.LocalDateTime
 
 private const val TIPS_REFRESH_MS = 30 * 60 * 1000L
 
@@ -106,6 +109,9 @@ fun rememberTipsModel(): TipsModel {
     val model = remember { TipsModel { lat, lon -> loadOutdoor(lat, lon) } }
     LaunchedEffect(model.restartCount, AppSettings.homeLat, AppSettings.homeLon) {
         model.refreshForever(AppSettings.homeLat, AppSettings.homeLon)
+    }
+    LaunchedEffect(model.forecast) {
+        dayTemperature(model.forecast, LocalDateTime.now(REPORT_ZONE))?.let(AppSettings::updateOutsideDay)
     }
     // Back in the app, e.g. in the morning: don't show last evening's air as current.
     LifecycleResumeEffect(model) {

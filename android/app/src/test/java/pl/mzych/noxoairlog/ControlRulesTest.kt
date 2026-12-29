@@ -4,6 +4,16 @@ import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
+import pl.mzych.noxoairlog.data.AppSettings
+import pl.mzych.noxoairlog.data.ControlState
+import pl.mzych.noxoairlog.data.LimitsStep.ADOPT
+import pl.mzych.noxoairlog.data.LimitsStep.NONE
+import pl.mzych.noxoairlog.data.LimitsStep.SEND
+import pl.mzych.noxoairlog.data.NowData
+import pl.mzych.noxoairlog.data.limitsStep
+import pl.mzych.noxoairlog.data.lowerTarget
+import pl.mzych.noxoairlog.data.manualFan
+import pl.mzych.noxoairlog.data.ongoingSpike
 import pl.mzych.noxoairlog.data.CardTexts
 import pl.mzych.noxoairlog.data.ControlException
 import pl.mzych.noxoairlog.data.ControlProblem
@@ -27,6 +37,57 @@ import java.time.ZonedDateTime
 import java.io.File
 
 class ControlRulesTest {
+    // ── a spike with a manual fan ──
+
+    private val limits = mapOf("pm25" to 15.0, "voc" to 4.0)
+
+    private fun air(age: Int = 30, vararg values: Pair<String, Double>): NowData {
+        val now = parseNow(JSONObject(File("src/main/assets/demo/now.json").readText()))
+        return now.copy(ageSeconds = age, pollutants = now.pollutants.map { it.copy(value = values.toMap()[it.key] ?: 1.0) })
+    }
+
+    @Test fun spikeIsTheWorstSensorAboveItsLimitForSixMinutes() {
+        val now = air(30, "pm25" to 20.0, "voc" to 8.0)
+        val history = mapOf("pm25" to listOf(1.0, 20.0, 20.0, 20.0), "voc" to listOf(8.0, 8.0, 8.0))
+        assertEquals("voc", ongoingSpike(now, history, limits)?.key)
+        assertEquals("pm25", ongoingSpike(now, history + ("voc" to listOf(8.0, null, 8.0)), limits)?.key)
+        assertNull(ongoingSpike(now, mapOf("pm25" to listOf(1.0, 20.0, 20.0)), limits))
+        assertNull("back below the limit", ongoingSpike(air(30, "pm25" to 14.0), history, limits))
+        assertNull("old reading", ongoingSpike(air(3600, "pm25" to 20.0, "voc" to 8.0), history, limits))
+        assertNull(ongoingSpike(null, history, limits))
+    }
+
+    @Test fun autoIsOfferedOnlyForAManualFan() {
+        assertEquals(3, manualFan(ControlState(power = true, fan = Fixed(3))))
+        for (s in listOf(null, ControlState(power = true, fan = Auto), ControlState(power = true, fan = Fixed(10)),
+            ControlState(power = false, fan = Fixed(3)), ControlState(fan = Fixed(3)))) assertNull(manualFan(s))
+    }
+
+    @Test fun humidifierTargetIsTooHighFromTheNextStep() {
+        fun target(pct: Double, on: Boolean = true) = air().let { it.copy(targetHumidityPct = pct, device = it.device.copy(humidifierOn = on)) }
+        assertEquals(50, lowerTarget(target(60.0), 49.0))
+        assertNull(lowerTarget(target(50.0), 49.0))
+        assertNull(lowerTarget(target(60.0, on = false), 49.0))
+    }
+
+    // ── shared alert limits ──
+
+    @Test fun theLastChangeOfTheLimitsWins() {
+        val def = AppSettings.DEFAULT_THRESHOLDS
+        val a = def + ("pm25" to 10.0)
+        val b = def + ("pm25" to 20.0)
+        for ((step, case) in listOf(
+            NONE to Triple(def, null, emptyMap()),      // limits written by hand in notify_config.json stay
+            SEND to Triple(a, null, emptyMap()),        // changed before the collector could share them
+            ADOPT to Triple(a, null, b),                // a phone that joins
+            ADOPT to Triple(a, a, b),                   // changed on another phone
+            SEND to Triple(b, a, a),                    // changed here
+            SEND to Triple(def, a, a),                  // reset here
+            SEND to Triple(a, a, emptyMap()),           // a new collector
+            NONE to Triple(a, a, a),
+        )) assertEquals("$case", step, limitsStep(case.first, case.second, case.third))
+    }
+
     @Test fun fanStepsStopAtFourInNightMode() {
         assertEquals(FanChoice(4, false), fanStep(Fixed(3), 4, +1, night = true))
         assertEquals(FanChoice(null, true), fanStep(Fixed(4), 4, +1, night = true))

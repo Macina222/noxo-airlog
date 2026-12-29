@@ -114,6 +114,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import kotlinx.coroutines.delay
 import pl.mzych.noxoairlog.data.AirScale
 import pl.mzych.noxoairlog.data.AppSettings
+import pl.mzych.noxoairlog.data.ControlInfo
 import pl.mzych.noxoairlog.data.normalizeCollectorUrl
 import pl.mzych.noxoairlog.data.HistoryStore
 import pl.mzych.noxoairlog.data.ThemeMode
@@ -219,7 +220,7 @@ fun SettingsScreen(
                 HomeLocationSection()
                 RoomSection()
                 ComfortSection()
-                ThresholdSection()
+                ThresholdSection(controlModel.info)
                 var resetting by rememberSaveable { mutableStateOf(false) }
                 if (resetting) AlertDialog(
                     onDismissRequest = { resetting = false },
@@ -809,9 +810,14 @@ private fun ComfortSection() {
 // --- Alert thresholds --------------------------------------------------------------------------
 
 @Composable
-private fun ThresholdSection() {
+private fun ThresholdSection(control: ControlInfo?) {
     SettingsCard(Icons.Rounded.NotificationsActive, "Alert thresholds",
-        "Limit lines, spikes and time above the limit in Charts and Reports.") {
+        "Limit lines, spikes and time above the limit in Charts and Reports." + when {
+            control == null -> ""
+            !control.paired -> " Pair this phone (Control, below) to use them for push notifications too."
+            control.limits == null -> " Update the collector to use them for push notifications too."
+            else -> " All paired phones share them, and push notifications use the ones for PM2.5, VOC and HCHO."
+        }) {
         THRESHOLD_FIELDS.chunked(2).forEach { pair ->
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 pair.forEach { (key, label, unit) -> ThresholdField(key, label, unit, Modifier.weight(1f)) }

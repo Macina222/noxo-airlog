@@ -119,6 +119,8 @@ internal fun parseControlState(json: JSONObject): ControlState {
     )
 }
 
+private fun parseLimits(json: JSONObject): Map<String, Double> = json.keys().asSequence().associateWith(json::getDouble)
+
 data class ControlInfo(
     val supported: Boolean,     // false: commands for this purifier model were never tried
     val connected: Boolean,     // the collector has a connection to the purifier
@@ -126,6 +128,7 @@ data class ControlInfo(
     val state: ControlState?,   // only for a paired phone
     val schedules: List<Schedule>? = null,   // null also with a collector that can't do them
     val alarm: Long? = null,    // this phone's next alarm as the collector knows it, epoch seconds
+    val limits: Map<String, Double>? = null,   // the paired phones' alert limits; empty = none sent yet, null = an older collector
 )
 
 enum class PairMethod { REMOTE, CODE }
@@ -163,6 +166,7 @@ private const val KEY = "key"
 private const val DECLINED = "pairing_declined"
 /** This phone's last started pairing: a new one replaces it, instead of waiting until it runs out. */
 private const val PAIRING = "pairing"
+private const val LIMITS = "limits"
 private const val LAST_FAN = "last_fan"
 private const val LAST_HUMIDITY = "last_humidity"
 private const val LAST_OSCILLATION = "last_oscillation"
@@ -187,6 +191,7 @@ class PurifierControl internal constructor(
             connected = json.getBoolean("connected"),
             paired = json.getBoolean("paired"),
             state = json.optJSONObject("state")?.let(::parseControlState),
+            limits = json.optJSONObject("limits")?.let(::parseLimits),
         ).withSchedules(json)
     }
 
@@ -239,6 +244,14 @@ class PurifierControl internal constructor(
 
     private suspend fun changeSchedules(info: ControlInfo, body: JSONObject): ControlInfo =
         request("/api/schedules", body) { _, json -> info.withSchedules(json) }
+
+    /** The alert limits that this phone and the collector last agreed on. */
+    var agreedLimits: Map<String, Double>?
+        get() = prefs.getString(LIMITS, null)?.let { parseLimits(JSONObject(it)) }
+        set(limits) = prefs.edit().putString(LIMITS, JSONObject(limits!!).toString()).apply()
+
+    suspend fun sendLimits(limits: Map<String, Double>): Map<String, Double> =
+        request("/api/limits", JSONObject(limits)) { _, json -> parseLimits(json.getJSONObject("limits")) }
 
     /** Adds an export (checked with [readExport]) to the collector's history; only new readings and notes are counted. */
     suspend fun importHistory(export: File): ImportResult {

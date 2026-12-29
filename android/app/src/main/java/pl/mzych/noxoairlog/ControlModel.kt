@@ -22,6 +22,7 @@ import pl.mzych.noxoairlog.data.ControlException
 import pl.mzych.noxoairlog.data.ControlInfo
 import pl.mzych.noxoairlog.data.ControlProblem
 import pl.mzych.noxoairlog.data.ControlState
+import pl.mzych.noxoairlog.data.LimitsStep
 import pl.mzych.noxoairlog.data.PairedPhone
 import pl.mzych.noxoairlog.data.PurifierControl
 import pl.mzych.noxoairlog.data.QuickTile
@@ -29,6 +30,7 @@ import pl.mzych.noxoairlog.data.Schedule
 import pl.mzych.noxoairlog.data.Setting
 import pl.mzych.noxoairlog.data.controlMessage
 import pl.mzych.noxoairlog.data.isOn
+import pl.mzych.noxoairlog.data.limitsStep
 import pl.mzych.noxoairlog.data.switchSetting
 
 /** One command at a time per key: a new one replaces the last. */
@@ -173,6 +175,24 @@ class ControlModel(val control: PurifierControl, private val scope: CoroutineSco
         phones = null
     }
 
+    /** true = the limits are the same here and on the collector, or can't be; false = try again later. */
+    suspend fun syncLimits(): Boolean = oneRequest.withLock {
+        val shared = info?.takeIf { it.paired }?.limits ?: return true
+        val mine = AppSettings.thresholds
+        val agreed = when (limitsStep(mine, control.agreedLimits, shared)) {
+            LimitsStep.SEND -> try {
+                control.sendLimits(mine).also { info = info?.copy(limits = it) }
+            } catch (e: ControlException) {
+                if (e.problem == ControlProblem.NOT_PAIRED) unpaired()
+                return e.problem == ControlProblem.NOT_PAIRED
+            }
+            LimitsStep.ADOPT -> shared.also(AppSettings::adoptThresholds)
+            LimitsStep.NONE -> mine.takeIf { it == shared }
+        }
+        if (agreed != null) control.agreedLimits = agreed
+        true
+    }
+
     /** null = none can be made: not paired, or the collector is older or can't be reached. */
     val schedules: List<Schedule>? get() = info?.takeIf { it.paired }?.schedules
 
@@ -227,8 +247,17 @@ class ControlModel(val control: PurifierControl, private val scope: CoroutineSco
 fun rememberControlModel(): ControlModel {
     val context = LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()
-    return remember { ControlModel(PurifierControl(context), scope) }
+    val model = remember { ControlModel(PurifierControl(context), scope) }
+    // Once at the start, whichever tab is open: another phone may have changed the alert limits.
+    LaunchedEffect(AppSettings.collectorUrl) { if (model.control.hasKey) model.refresh() }
+    LaunchedEffect(AppSettings.thresholds, model.info?.limits) {
+        delay(LIMITS_DELAY_MS)
+        while (!model.syncLimits()) delay(CONTROL_REFRESH_MS)
+    }
+    return model
 }
+
+private const val LIMITS_DELAY_MS = 5_000L   // Settings saves while typing: "1" on the way to "15" is not a limit
 
 private const val CONTROL_REFRESH_MS = 30_000L   // as in NowModel
 

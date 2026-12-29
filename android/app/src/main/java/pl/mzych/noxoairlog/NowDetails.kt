@@ -1,5 +1,6 @@
 package pl.mzych.noxoairlog
 
+import kotlin.math.roundToInt
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -17,6 +18,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ShowChart
+import androidx.compose.material.icons.rounded.AcUnit
 import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.Info
@@ -186,21 +188,26 @@ internal fun TemperatureDetails(value: Double?) {
     }
 }
 
-/** Expanded part of the humidity card: why "optimal" moves with the temperature. */
+/** Expanded part of the humidity card: why "optimal" moves with the temperature. [lowerTo]: what the target should be. */
 @Composable
-internal fun HumidityDetails(data: NowData?, optimal: ClosedFloatingPointRange<Double>) {
+internal fun HumidityDetails(data: NowData?, optimal: ClosedFloatingPointRange<Double>, coldLimit: Double?, lowerTo: Int?) {
     val band = AppSettings.humBand
     Column {
         DetailRow(Icons.Rounded.Info, "Relative humidity measured by the purifier.")
         DetailRow(Icons.Rounded.Tune,
-            "Healthy humidity depends on temperature: the aim is a dew point of 7–12 °C — not dry, " +
-                "no condensation or mould. " +
+            "Healthy humidity depends on temperature: the aim is a dew point of 7–12 °C — not too dry, " +
+                "not too damp. " +
                 (data?.temperatureC?.let { "At %.1f °C that is %.0f–%.0f %%, ".format(it, optimal.start, optimal.endInclusive) } ?: "") +
                 "kept inside your band %.0f–%.0f %% (Settings).".format(band.start, band.endInclusive))
+        val outside = AppSettings.outsideDayC
+        if (coldLimit != null && outside != null) DetailRow(Icons.Rounded.AcUnit,
+            "It will be about ${outside.roundToInt()} °C outside over the next day, so ${coldLimit.roundToInt()} % is enough: " +
+                "with much more, mould can grow on cold walls and in corners.")
         data?.targetHumidityPct?.let { t ->
             DetailRow(Icons.Rounded.WaterDrop,
                 "Purifier target: %.0f %% · ".format(t) +
-                    if (data.device.autoHumidity) "auto (the purifier picks it)" else "set by hand")
+                    (if (data.device.autoHumidity) "auto (the purifier picks it)" else "set by hand") +
+                    (lowerTo?.let { ". Set it to $it % or less while it's this cold." } ?: ""))
         }
         DetailRow(Icons.Rounded.Straighten, "The bar runs from 20 to 80 %; the dot is the current value.")
     }

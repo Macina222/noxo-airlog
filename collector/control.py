@@ -20,6 +20,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 HOME = os.path.expanduser("~")
 # {"sha", "name", "paired"} per phone, sha = SHA-256 of its key; delete the file to unpair all
 KEYS_FILE = os.path.join(HOME, "airlog_keys.json")
+LIMITS_FILE = os.path.join(HOME, "airlog_limits.json")
 CODE_FILE = os.path.join(HOME, "airlog_pair_code.json")   # read by setup.py --code
 PORT = 8001
 MAX_BODY = 1024
@@ -144,6 +145,28 @@ def _write_private(path: str, data) -> None:
 
 def _sha(key: str) -> str:
     return hashlib.sha256(key.encode()).hexdigest()
+
+
+LIMITS = ("pm25", "pm10", "voc", "nox", "hcho")
+
+
+def load_limits() -> dict:
+    """The alert limits that the paired phones share, also for notify.py. {} = none were sent yet."""
+    try:
+        with open(LIMITS_FILE) as f:
+            return clean_limits(json.load(f))
+    except FileNotFoundError:
+        return {}
+    except (OSError, ValueError, ControlError) as e:   # a phone sends them again
+        print(f"{LIMITS_FILE} can't be read: {e}", flush=True)
+        return {}
+
+
+def clean_limits(v) -> dict:
+    if not (isinstance(v, dict) and set(v) == set(LIMITS)
+            and all(isinstance(x, (int, float)) and not isinstance(x, bool) and 0 < x < 1e6 for x in v.values())):
+        raise ControlError(400, "wrong alert limits")
+    return v
 
 
 def _load_keys() -> list[dict]:
@@ -275,6 +298,7 @@ class Control:
         if paired:
             with self._cond:
                 out["state"] = self._app_state()
+            out["limits"] = load_limits()
             if self.schedules:
                 out.update(self.schedules.info(self.phone_id(key)))
         return out
@@ -426,6 +450,14 @@ class Control:
                 print("a paired phone was removed", flush=True)
         return self._phones(left, own)
 
+    # ── alert limits ──
+
+    def set_limits(self, key: str, body) -> dict:
+        if not self.paired(key):
+            raise ControlError(401, "this phone is not paired")
+        _write_private(LIMITS_FILE, clean_limits(body))
+        return {"limits": body}
+
     # ── history from another collector ──
 
     def add_history(self, key: str) -> dict:
@@ -503,6 +535,8 @@ class Handler(BaseHTTPRequestHandler):
                 return 200, self.server.control.command(self._key(), self._body())
             if self.path == "/api/schedules" and self.server.control.schedules:
                 return 200, self.server.control.schedules.change(self._key(), self._body())
+            if self.path == "/api/limits":
+                return 200, self.server.control.set_limits(self._key(), self._body())
             if self.path == "/api/pair":
                 return self.server.control.pair(self._body())
             if self.path == "/api/phones":

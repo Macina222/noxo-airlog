@@ -108,6 +108,8 @@ import pl.mzych.noxoairlog.data.Pollutant
 import pl.mzych.noxoairlog.data.fetchHistory
 import pl.mzych.noxoairlog.data.fetchNow
 import pl.mzych.noxoairlog.data.isStale
+import pl.mzych.noxoairlog.data.lowerTarget
+import pl.mzych.noxoairlog.data.ongoingSpike
 import pl.mzych.noxoairlog.data.roughAge
 import pl.mzych.noxoairlog.widget.WidgetStore
 
@@ -261,8 +263,10 @@ fun NowScreen(
     modifier: Modifier = Modifier,
     scroll: ScrollState = rememberScrollState(),
 ) {
-    RefreshControls(controls, visible && AppSettings.quickTilesVisible && shownTiles(controls).any { it.control }, model.retryCount)
     val data = model.data
+    val spike = ongoingSpike(data, model.history, AppSettings.thresholds)
+    RefreshControls(controls, visible && (AppSettings.quickTilesVisible && shownTiles(controls).any { it.control } ||
+        spike != null && controls.hasControls), model.retryCount)
     val error = model.error
     when {
         // Nothing ever loaded and the collector is unreachable → full error page.
@@ -271,6 +275,7 @@ fun NowScreen(
         else -> RefreshBox(isRefreshing = model.refreshing, onRefresh = model::refresh, modifier = modifier) {
             NowContent(
                 data = data, history = model.history, severity = model.severity, staleError = error,
+                autoOffer = { AutoOffer(spike, controls) },
                 quickTiles = { QuickTilesSection(tiles, controls, onEdit = onEditTiles, onOpen = onOpenTile) },
                 scroll = scroll,
             )
@@ -286,6 +291,7 @@ private fun NowContent(
     history: History,
     severity: List<Double?>,
     staleError: String?,
+    autoOffer: @Composable () -> Unit,
     quickTiles: @Composable () -> Unit,
     scroll: ScrollState,
     modifier: Modifier = Modifier,
@@ -305,11 +311,14 @@ private fun NowContent(
         DataAgeHeader(data, connectionLost = staleError != null)
 
         AirQualityCard(data, severity, expanded = expanded == "aqi", onToggle = { toggle("aqi") })
+        autoOffer()
         quickTiles()
 
         SectionTitle("Climate")
-        // Healthy humidity depends on temperature (dew point 7–12 °C), clipped to the band from Settings.
+        // Healthy humidity depends on the temperature here and outside, clipped to the band from Settings.
         val humComfort = data?.temperatureC?.let { AppSettings.optimalHumidity(it) } ?: AppSettings.humBand
+        val coldLimit = data?.temperatureC?.let { coldLimit(it, humComfort) }
+        val lowerTo = if (data != null && coldLimit != null) lowerTarget(data, coldLimit) else null
         ComfortPill(
             icon = Icons.Rounded.Thermostat,
             title = "Temperature",
@@ -334,12 +343,13 @@ private fun NowContent(
             scale = 20.0..80.0,
             comfortText = data?.let {
                 "Optimal %.0f–%.0f %%".format(humComfort.start, humComfort.endInclusive) +
-                    (it.targetHumidityPct?.let { t -> " · target %.0f %%".format(t) } ?: "")
+                    (it.targetHumidityPct?.let { t -> " · target %.0f %%".format(t) } ?: "") +
+                    (if (lowerTo != null) " is too high" else "")
             } ?: " ",
             loading = loading,
             expanded = expanded == "hum",
             onToggle = { toggle("hum") },
-            details = { HumidityDetails(data, humComfort) },
+            details = { HumidityDetails(data, humComfort, coldLimit, lowerTo) },
         )
 
         SectionTitle("Sensors · last $HISTORY_HOURS h")
@@ -392,6 +402,10 @@ internal fun DataAgeHeader(data: NowData?, connectionLost: Boolean) {
         }
     }
 }
+
+/** The top of [optimal] when it is the cold outside that sets it; null otherwise. */
+private fun coldLimit(tempC: Double, optimal: ClosedFloatingPointRange<Double>): Double? =
+    optimal.endInclusive.takeIf { it < AppSettings.optimalHumidity(tempC, outsideC = null).endInclusive }
 
 @Composable
 internal fun SectionTitle(text: String) {

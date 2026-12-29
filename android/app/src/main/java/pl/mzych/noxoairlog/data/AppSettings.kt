@@ -6,7 +6,6 @@ import android.icu.util.TimeZone
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import kotlin.math.exp
 
 /**
  * User settings, saved on the phone (SharedPreferences = a small key/value file in app storage).
@@ -142,6 +141,7 @@ object AppSettings {
         tailscaleOffOnClose = prefs.getBoolean("tailscale_off_on_close", false)
         tailscaleStarted = prefs.getBoolean("tailscale_started", false)
         demoMode = prefs.getBoolean("demo_mode", false)
+        outsideDay = prefs.getString("outside_day", null)?.toDoubleOrNull()?.let { it to prefs.getLong("outside_day_at", 0) }
     }
 
     /** Use [Demo.start] / [Demo.stop]. */
@@ -243,6 +243,12 @@ object AppSettings {
         prefs.edit().putDouble("thr_$key", value).apply()
     }
 
+    /** The limits from another paired phone, see [limitsStep]. */
+    fun adoptThresholds(limits: Map<String, Double>) {
+        limits.forEach { (key, value) -> updateThreshold(key, value) }
+        resetCount++   // refills the fields in Settings
+    }
+
     fun updateTempComfort(range: ClosedFloatingPointRange<Double>) {
         tempComfort = range
         prefs.edit().putDouble("temp_lo", range.start).putDouble("temp_hi", range.endInclusive).apply()
@@ -288,16 +294,26 @@ object AppSettings {
         resetCount++
     }
 
+    /** Average temperature outside over the 24 h after the last forecast; null when that was over a day ago. */
+    val outsideDayC: Double? get() = outsideDay?.takeIf { System.currentTimeMillis() / 1000 - it.second < 86_400 }?.first
+    private var outsideDay by mutableStateOf<Pair<Double, Long>?>(null)
+
+    /** Saved for the widgets, which are also drawn while the app is closed. */
+    fun updateOutsideDay(tempC: Double) {
+        val now = System.currentTimeMillis() / 1000
+        outsideDay = tempC to now
+        prefs.edit().putDouble("outside_day", tempC).putLong("outside_day_at", now).apply()
+    }
+
     /**
-     * Healthy humidity at [tempC]: the relative humidity that gives a 7–12 °C dew point, kept inside
-     * [humBand]. Same formula as optimal_humidity() in app.py.
+     * Healthy humidity at [tempC]: the relative humidity that gives a 7–12 °C dew point, but in the cold only as much as a
+     * cold wall takes without mould ([wallHumidityLimit]); kept inside [humBand].
      */
-    fun optimalHumidity(tempC: Double): ClosedFloatingPointRange<Double> {
-        val a = 17.62
-        val b = 243.12
-        fun rh(dew: Double) = (100.0 * exp(a * dew / (b + dew) - a * tempC / (b + tempC)))
+    fun optimalHumidity(tempC: Double, outsideC: Double? = outsideDayC): ClosedFloatingPointRange<Double> {
+        fun rh(dew: Double) = 100.0 * vapour(dew) / vapour(tempC)
+        val top = minOf(rh(DEW_COMFORT.endInclusive), outsideC?.let { wallHumidityLimit(tempC, it) } ?: 100.0)
             .coerceIn(humBand.start, humBand.endInclusive)
-        return rh(DEW_COMFORT.start)..rh(DEW_COMFORT.endInclusive)
+        return rh(DEW_COMFORT.start).coerceIn(humBand.start, top)..top
     }
 
     // SharedPreferences has no Double: store the number as text.

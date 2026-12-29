@@ -1,5 +1,8 @@
 package pl.mzych.noxoairlog
 
+import pl.mzych.noxoairlog.data.manualFan
+import pl.mzych.noxoairlog.data.Pollutant
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -351,6 +354,31 @@ private fun RowScope.Head(icon: ImageVector, label: String, value: String?, mode
             if (key in model.pending) LoadingIndicator(Modifier.size(20.dp))
         }
         model.failures[key]?.let { Problem(it) }
+    }
+}
+
+/** On Now during a [spike] while the fan is on a manual speed: one tap switches it to Auto. Hidden by "Not now" until the next spike. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun AutoOffer(spike: Pollutant?, model: ControlModel) {
+    var hidden by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(spike == null) { if (spike == null) hidden = false }
+    val speed = manualFan(model.state)
+    if (spike == null || speed == null || hidden) return
+    val c = MaterialTheme.colorScheme
+    Surface(shape = RoundedCornerShape(24.dp), color = c.secondaryContainer, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("${spike.label} is above your limit", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text("The fan is set to $speed by hand. In Auto the purifier speeds up by itself until the air is clean.",
+                style = MaterialTheme.typography.bodyMedium)
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Button(onClick = { model.send(ControlKey.FAN, Setting.Fan(Level.Auto)) },
+                    enabled = model.usable && ControlKey.FAN !in model.pending) { Text("Switch to Auto") }
+                TextButton(onClick = { hidden = true }) { Text("Not now") }
+                if (ControlKey.FAN in model.pending) LoadingIndicator(Modifier.size(24.dp))
+            }
+            model.failures[ControlKey.FAN]?.let { Problem(it) }
+        }
     }
 }
 

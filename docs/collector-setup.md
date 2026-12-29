@@ -167,8 +167,10 @@ notification follows. (`setup.py` also offers this at the end of the first setup
 
 Notifications go through the public ntfy.sh server under your random topic name — only someone who knows the
 name can read them. Their text includes readings such as "PM2.5 41 µg/m³". Weather alerts (storm, gusts, rain, smog,
-good time to air) need your home's latitude and longitude, which `setup.py --notify` asks for. Limits, quiet hours
-and the location can be changed in `~/notify_config.json`.
+good time to air) need your home's latitude and longitude, which `setup.py --notify` asks for. Quiet hours
+and the location can be changed in `~/notify_config.json`. The limits for PM2.5, VOC and HCHO are the ones from
+**Settings → Alert thresholds** on a [paired phone](#control-from-the-app); limits in `notify_config.json` count only until a paired
+phone has sent its own.
 
 **In Poland** the smog and airing alerts can be corrected with a real measurement from the nearest GIOŚ station.
 Without it they use the forecast model alone. To set it up:
@@ -254,7 +256,7 @@ Only a file made by **Export** is accepted, and a damaged one changes nothing. T
 spreadsheet, but import the original. The new collector keeps its history from before the last import as `env.csv.before-import`,
 next to `env.csv`.
 
-Schedules, notifications and paired phones are not in the file: set them up again. The purifier's password isn't in it either.
+Schedules, notifications and paired phones are not in the file: set them up again. A paired phone sends its alert limits by itself. The purifier's password isn't in it either.
 The file is not encrypted, so keep it somewhere private: it shows when you were at home and cooking.
 
 ## Update the collector
