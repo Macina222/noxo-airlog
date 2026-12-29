@@ -3,6 +3,6 @@
 
     <style name="Theme.NoxoAirLog" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowSplashScreenBackground">#FF111318</item>
-        <item name="android:windowSplashScreenIconBackgroundColor">#DCE2FF</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">#6D4AFF</item>
     </style>
 </resources>

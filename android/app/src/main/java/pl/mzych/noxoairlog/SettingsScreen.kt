@@ -374,13 +374,7 @@ private fun AboutSection(onOpenWhatsInside: () -> Unit, onOpenDataGuide: () -> U
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Box(
-                Modifier.size(64.dp).background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(Icons.Rounded.Air, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                    modifier = Modifier.size(36.dp))
-            }
+            NoxoBadge(64.dp, 36.dp)
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 NoxoLogo(MaterialTheme.typography.headlineSmall)
                 Text("Made with ♥ from Poland", style = MaterialTheme.typography.bodySmall,

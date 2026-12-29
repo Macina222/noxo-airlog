@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
 
-    <!-- The start screen: the launcher icon's own circle, so the dark blue icon is also visible in the dark theme. -->
+    <!-- The start screen: the launcher icon's own circle, so the white glyph is also visible in the light theme. -->
     <style name="Theme.NoxoAirLog" parent="android:Theme.Material.Light.NoActionBar">
-        <item name="android:windowSplashScreenIconBackgroundColor">#DCE2FF</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">#6D4AFF</item>
     </style>
 </resources>

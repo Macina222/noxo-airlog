@@ -124,13 +124,7 @@ fun WelcomeScreen(
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             Spacer(Modifier.height(32.dp))
-            Box(
-                Modifier.size(112.dp).background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(Icons.Rounded.Air, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                    modifier = Modifier.size(64.dp))
-            }
+            NoxoBadge(112.dp, 64.dp)
             NoxoLogo(MaterialTheme.typography.headlineLarge)
             Text(
                 "Your purifier's air, history, controls and maintenance — on your phone.",
