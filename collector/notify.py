@@ -480,7 +480,7 @@ def rule_new_phone(state: dict) -> dict | None:
         "firing": bool(new),
         "clear": True,   # the next phone is a new episode
         "title": f"New phone can control the purifier: {', '.join(new)}",
-        "message": "Not you? Remove it in Noxo AirLog: Settings → Advanced → Paired phones.",
+        "message": "Not you? Remove it in Noxo AirLog: Settings → Control.",
         "priority": 4,
         "tags": ["iphone"],
         "recovery": None,

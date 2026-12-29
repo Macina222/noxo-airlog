@@ -36,6 +36,7 @@ You can make it later with `setup.py --report`. Details: [docs/collector-setup.m
 - **Schedules** — change the purifier's settings for a while and then go back to the earlier ones: by the clock, from sunset to sunrise, or until the phone's alarm. The collector runs them, so the phone can be off. Controls and schedules need the phone paired once ([how](docs/collector-setup.md#control-from-the-app)).
 - **Charts** — the full history kept on the phone (6 h – 7 days, or your own date range), touch to read values, min / avg / P95 / max, and **pollution spikes with a suspected cause** (your note, cooking, cleaning, an open window, sprays) marked as ongoing or past. Tap a spike to **Confirm** the cause or pick **Something else**; your answer is saved on the collector.
 - **Reports** — day, week and month: score vs the previous period, takeaways, time in each air-quality class (Dyson, or the Polish, European or US index), routine heatmap, calendar, pollution episodes and recovery time.
+- **Export and import** — all readings and notes in one file, to [move to another collector](docs/collector-setup.md#move-to-another-collector) or to keep as a backup.
 - **Home screen widgets** — Right now (everything or one sensor), Purifier state, Good today and Daily report (enlarge it for the takeaways). They refresh about every 30 minutes, or at once with their refresh button.
 - **Push notifications** (optional, via [ntfy](https://ntfy.sh)) from the collector: air above your limits, empty water tank, filter, storm / wind / smog warnings, the best time to air, no data from the purifier, a schedule that didn't work, the collector phone unplugged. Set up with `setup.py --notify`.
 - Material 3 Expressive in your wallpaper's colours or Noxo violet, swipe between tabs, predictive back, works offline from its local copy.
@@ -51,6 +52,7 @@ No purifier or collector yet? Tap **Try the demo** on the first screen: every ta
 | `collector/logger.py` | Local MQTT telemetry logger appending 1-minute rows to `env.csv` |
 | `collector/control.py` | Purifier control and pairing of phones, inside the logger |
 | `collector/schedules.py` | Schedules: settings for a period, then back to the earlier ones |
+| `collector/transfer.py` | Export and import of the history, to move it to another collector |
 | `collector/setup.py` | One-time setup: Dyson account login, pick the purifier, its IP, notifications |
 | `collector/api.py` | Lightweight REST API (`:8000`) & mobile status endpoint |
 | `collector/notify.py` | Push notifications through ntfy |

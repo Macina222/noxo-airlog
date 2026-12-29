@@ -6,7 +6,9 @@ import ipaddress
 import json
 import math
 import os
+import shutil
 import subprocess
+import tempfile
 import threading
 import time
 from datetime import datetime, timedelta, timezone
@@ -15,13 +17,15 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 import control
+import transfer
 
 PORT = 8000
 
 # Sent in /api/now. Raise by 1 when the collector offers the app something new. Raise MIN_COLLECTOR_API in the app's
 # data/DysonApi.kt too only when the app can't do without it: older collectors then get "Update the collector".
 # 2 = control and pairing (control.py) and schedules (schedules.py); older collectors only lack them.
-API_VERSION = 2
+# 3 = export and import of the history (transfer.py); older collectors only lack it.
+API_VERSION = 3
 
 # Control works only over Tailscale, which encrypts the traffic: these are its addresses.
 TAILSCALE = ipaddress.ip_network("100.64.0.0/10")
@@ -255,7 +259,7 @@ def build_rows_payload(since: int, limit: int) -> dict:
     }
 
 
-EVENTS_FILE = Path.home() / "dyson_events.json"  # old notes from the removed desktop dashboard
+EVENTS_FILE = Path.home() / "dyson_events.json"  # old notes from the removed desktop dashboard, and imported ones
 
 
 # Answers from the app ("Water tank filled?") and its spike causes.
@@ -265,6 +269,9 @@ PHONE_EVENT_TYPES = {"refill", "tank_checked",
 PHONE_EVENTS_KEEP = 500
 PHONE_EVENT_MAX_BYTES = 1024
 _phone_lock = threading.Lock()
+
+IMPORT_S = 15 * 60  # a slow phone with years of readings
+_import_lock = threading.Lock()
 
 
 def _read_events(path: Path) -> list[dict]:
@@ -601,6 +608,17 @@ class Handler(BaseHTTPRequestHandler):
             elif parsed.path == "/api/events":
                 payload = json.dumps(build_events_payload()).encode("utf-8")
                 self._send(200, payload, "application/json; charset=utf-8")
+            elif parsed.path == "/api/export":
+                with tempfile.TemporaryFile() as f:   # whole before the answer starts: its size and errors are known then
+                    transfer.write_export(find_csv(), build_events_payload()["events"], f)
+                    self.send_response(200)
+                    self.send_header("Content-Type", "application/zip")
+                    self.send_header("Content-Length", str(f.tell()))
+                    self.end_headers()
+                    f.seek(0)
+                    shutil.copyfileobj(f, self.wfile)
+            elif parsed.path == "/api/import":
+                self._pass_to_logger("GET", "/api/phones")   # may this phone import? Asked before the upload
             elif parsed.path in ("/api/control", "/api/phones"):
                 self._pass_to_logger("GET", parsed.path)
             elif parsed.path in ("/", "/index.html"):
@@ -612,12 +630,16 @@ class Handler(BaseHTTPRequestHandler):
             self._send(500, err, "application/json")
 
     def _pass_to_logger(self, method: str, path: str, body: bytes | None = None):
+        status, payload = self._ask_logger(method, path, body, self.headers["Content-Type"])
+        self._send(status, payload, "application/json; charset=utf-8")
+
+    def _ask_logger(self, method: str, path: str, body: bytes | None = None, content_type: str | None = None,
+                    timeout: float = 3 * control.CONFIRM_S) -> tuple[int, bytes]:
         """Control and pairing run in logger.py (control.py), which has the connection to the purifier."""
         if ipaddress.ip_address(self.client_address[0]) not in TAILSCALE:
-            self._send(403, b'{"error":"control works only over Tailscale"}', "application/json")
-            return
-        headers = {k: self.headers[k] for k in ("Authorization", "Content-Type") if self.headers[k]}
-        conn = http.client.HTTPConnection("127.0.0.1", control.PORT, timeout=3 * control.CONFIRM_S)
+            return 403, b'{"error":"control works only over Tailscale"}'
+        headers = {k: v for k, v in (("Authorization", self.headers["Authorization"]), ("Content-Type", content_type)) if v}
+        conn = http.client.HTTPConnection("127.0.0.1", control.PORT, timeout=timeout)
         try:
             conn.request(method, path, body, headers)
             answer = conn.getresponse()
@@ -626,10 +648,49 @@ class Handler(BaseHTTPRequestHandler):
             status, payload = 503, b'{"error":"the collector\'s logger is not answering"}'
         finally:
             conn.close()
-        self._send(status, payload, "application/json; charset=utf-8")
+        return status, payload
+
+    def _import_history(self) -> tuple[int, bytes]:
+        """An export from another collector: api.py checks the file, logger.py merges its readings."""
+        def error(status, text):
+            return status, json.dumps({"error": text}).encode("utf-8")
+
+        length = self.headers.get("Content-Length", "")
+        if self.headers.get("Content-Type") != "application/zip" or not (length.isascii() and length.isdigit()):
+            return error(400, "send the export as application/zip")
+        if int(length) > transfer.MAX_ZIP:
+            return error(413, "the file is too large")
+        status, payload = self._ask_logger("GET", "/api/phones")
+        if status != 200:
+            return status, payload
+        if not _import_lock.acquire(blocking=False):
+            return error(409, "another import is running")
+        try:
+            with tempfile.TemporaryFile() as f:
+                left = int(length)
+                while left and (chunk := self.rfile.read(min(left, 1 << 16))):
+                    f.write(chunk)
+                    left -= len(chunk)
+                notes = transfer.unpack(f, transfer.IMPORT_FILE)
+            status, payload = self._ask_logger("POST", "/api/import", b"{}", "application/json", IMPORT_S)
+            if status == 200:
+                payload = json.dumps({**json.loads(payload), "notes": transfer.add_notes(notes, EVENTS_FILE)}).encode("utf-8")
+            return status, payload
+        except ValueError as exc:
+            return error(400, str(exc))
+        except OSError as exc:
+            return error(500, f"the history can't be saved: {exc.strerror or exc}")
+        finally:
+            Path(transfer.IMPORT_FILE).unlink(missing_ok=True)
+            _import_lock.release()
 
     def do_POST(self):
         path = urlparse(self.path).path
+        if path == "/api/import":
+            self.close_connection = True   # a refused file is not read
+            status, payload = self._import_history()
+            self._send(status, payload, "application/json; charset=utf-8")
+            return
         if path not in ("/api/events", "/api/control", "/api/schedules", "/api/pair", "/api/phones"):
             self._send(404, b'{"error":"Not found"}', "application/json")
             return

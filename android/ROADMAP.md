@@ -395,7 +395,8 @@ Droga: aplikacja → `api.py` → `logger.py` → MQTT `{root}/{serial}/command`
 ### Wersja 2.1 i dalej — pomysły (zapisane 29 grudnia 2026)
 
 **Spodobały się użytkownikowi, kandydaci na 2.1:**
-1. **Kopia historii i eksport CSV** (szerzej w Etapie 5, „Kopia zapasowa historii”): pełna historia jest dziś tylko na collectorze.
+1. ✅ **Eksport i import historii** (29 grudnia 2026, projekt `docs/superpowers/specs/2026-12-29-history-export-import-design.md`): odczyty
+   i notatki w jednym pliku, do przeprowadzki na inny collector albo jako kopia. Dalej ręcznie; automatyczna kopia (Etap 5) jeszcze nie.
 2. **Jedne progi alarmowe**: progi z Settings nie zmieniają powiadomień push, bo `notify.py` czyta własne z `~/notify_config.json`.
 
 **Użytkownik ma zastrzeżenia, decyzja później:**

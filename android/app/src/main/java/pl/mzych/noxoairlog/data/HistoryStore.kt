@@ -85,14 +85,48 @@ object HistoryStore {
         }
     }
 
-    internal suspend fun replaceCopy(url: String, file: File, onProgress: suspend (Int) -> Unit): ReadingTable {
+    /**
+     * After an import: the collector has readings older than the last one here, so everything is downloaded again. Unlike in
+     * [redownload], readings that only this phone has stay: the collector they came from may be gone.
+     */
+    suspend fun addOlder(context: Context) {
+        if (AppSettings.demoMode) return
+        mutex.withLock {
+            cache = replaceCopy(AppSettings.collectorUrl, file(context), loadLocked(context).snapshot().lastPerTimestamp()) {}
+        }
+    }
+
+    /** [keep]: readings to put between the downloaded ones, in time order; for the same time the downloaded one counts. */
+    internal suspend fun replaceCopy(
+        url: String, file: File, keep: List<Reading> = emptyList(), onProgress: suspend (Int) -> Unit,
+    ): ReadingTable {
         val table = ReadingTable()
         val fresh = File("${file.path}.new")
         withContext(Dispatchers.IO) { fresh.delete() }   // left by a download that was cut off
         val added = download(url, fresh, table, onProgress)
         // Also when the collector has no readings: then there is no new file.
-        if (added == 0 || !withContext(Dispatchers.IO) { fresh.renameTo(file) }) throw IOException("No new copy of the history")
-        return table
+        if (added == 0) throw IOException("No new copy of the history")
+        return withContext(Dispatchers.IO) {
+            val all = if (keep.isEmpty()) table else ReadingTable().also { all ->
+                fresh.bufferedWriter().use { out ->
+                    merged(table.snapshot(), keep) { all.add(it); out.write(it.toCsvLine()) }
+                }
+            }
+            if (!fresh.renameTo(file)) throw IOException("No new copy of the history")
+            all
+        }
+    }
+
+    /** Row by row, because a year of [Reading] objects does not fit in memory. */
+    private inline fun merged(first: List<Reading>, second: List<Reading>, add: (Reading) -> Unit) {
+        var j = 0
+        for (i in first.indices) {
+            val t = first.timeAt(i)
+            while (j < second.size && second.timeAt(j) < t) add(second[j++])
+            if (j < second.size && second.timeAt(j) == t) j++
+            add(first[i])
+        }
+        while (j < second.size) add(second[j++])
     }
 
     /** Adds everything newer than what [table] has to it and to [out]; returns the number of new rows. */

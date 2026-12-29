@@ -4,6 +4,7 @@ import android.app.AlarmManager
 import android.content.Context
 import android.content.SharedPreferences
 import android.os.Build
+import java.io.File
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.Inet6Address
@@ -239,6 +240,13 @@ class PurifierControl internal constructor(
     private suspend fun changeSchedules(info: ControlInfo, body: JSONObject): ControlInfo =
         request("/api/schedules", body) { _, json -> info.withSchedules(json) }
 
+    /** Adds an export (checked with [readExport]) to the collector's history; only new readings and notes are counted. */
+    suspend fun importHistory(export: File): ImportResult {
+        // Asked first: when the collector refuses halfway through an upload, its answer gets lost.
+        request("/api/import") { _, _ -> }
+        return request("/api/import", file = export) { _, json -> ImportResult(json.getInt("added"), json.getInt("notes")) }
+    }
+
     /** "Don't pair" on the State tab: pairing only from Settings. Kept here and not in settings.xml, so a new phone asks again. */
     var pairingDeclined: Boolean
         get() = prefs.getString(DECLINED, null) != null
@@ -264,12 +272,12 @@ class PurifierControl internal constructor(
         if (keep != null) prefs.edit().putString(name, keep.toJson().toString()).apply()
     }
 
-    private suspend fun <T> request(path: String, body: JSONObject? = null, read: (Int, JSONObject) -> T): T = try {
+    private suspend fun <T> request(path: String, body: JSONObject? = null, file: File? = null, read: (Int, JSONObject) -> T): T = try {
         withContext(Dispatchers.IO) {
             if (demo()) throw ControlException(ControlProblem.DEMO, "Demo mode has no purifier to control")
             val key = prefs.getString(KEY, null)
             val (status, text) = try {
-                exchange(URL(collectorUrl() + path), key, body)
+                exchange(URL(collectorUrl() + path), key, body, file)
             } catch (e: IOException) {
                 throw ControlException(ControlProblem.COLLECTOR_AWAY, e.message ?: e.javaClass.simpleName)
             }
@@ -291,7 +299,7 @@ class PurifierControl internal constructor(
         throw e
     }
 
-    private fun exchange(url: URL, key: String?, body: JSONObject?): Pair<Int, String> {
+    private fun exchange(url: URL, key: String?, body: JSONObject?, file: File?): Pair<Int, String> {
         // api.py refuses other addresses too, but by then the key has crossed the network unencrypted.
         val own = NetworkInterface.getNetworkInterfaces()?.toList().orEmpty().flatMap { it.inetAddresses.toList() }
         if (!InetAddress.getAllByName(url.host).all { onlyOverTailscale(it, own) }) {
@@ -299,7 +307,7 @@ class PurifierControl internal constructor(
         }
         val connection = url.openConnection(Proxy.NO_PROXY) as HttpURLConnection   // a proxy would get the key
         connection.connectTimeout = 5_000
-        connection.readTimeout = 16_000   // api.py waits up to 15 s for the logger
+        connection.readTimeout = if (file == null) 16_000 else 16 * 60_000   // api.py waits up to 15 s for the logger, 15 min for an import
         connection.instanceFollowRedirects = false   // never take the key to another address
         try {
             if (key != null) connection.setRequestProperty("Authorization", "Bearer $key")
@@ -308,6 +316,12 @@ class PurifierControl internal constructor(
                 connection.doOutput = true
                 connection.setRequestProperty("Content-Type", "application/json")
                 connection.outputStream.use { it.write(body.toString().toByteArray()) }
+            } else if (file != null) {
+                connection.requestMethod = "POST"
+                connection.doOutput = true
+                connection.setRequestProperty("Content-Type", "application/zip")
+                connection.setFixedLengthStreamingMode(file.length())
+                connection.outputStream.use { out -> file.inputStream().use { it.copyTo(out) } }
             }
             val status = connection.responseCode
             val stream = if (status < 400) connection.inputStream else connection.errorStream

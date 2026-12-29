@@ -223,7 +223,7 @@ A paired phone can also make **schedules** on State: from a time or sunset until
 The collector runs them in its own time zone, so the phone can be off. At the end the purifier goes back to its earlier
 settings, except for what you changed yourself in the meantime. The schedules are in `~/airlog_schedules.json`.
 
-Tap **Pair now** on State (or **Settings → Advanced → Paired phones → Pair this phone**), then:
+Tap **Pair now** on State (or **Settings → Control → Pair this phone**), then:
 
 - **With the purifier's remote:** press night mode once within a minute. Night mode goes back to how it was by itself.
   After 5 tries in an hour only the code works.
@@ -235,8 +235,27 @@ cd ~/noxo-airlog/collector
 python setup.py --code       # Pi / Linux / macOS: ~/dyson-venv/bin/python · Windows: py
 ```
 
-**Settings → Advanced → Paired phones** lists the phones by model, and any of them can remove any other, for example a lost
+**Settings → Control** lists the phones by model, and any of them can remove any other, for example a lost
 one. To unpair all phones at once, delete `~/airlog_keys.json` on the collector.
+
+## Move to another collector
+
+Your readings and notes can move to another collector, for example from an old phone to a Raspberry Pi. Both need the collector
+version from AirLog 2.1 or newer ([Update the collector](#update-the-collector)), and the old one has to be running.
+
+1. In the app, with the old collector's address: **Settings → History → Export**. Save the file.
+2. Set up the new collector with this guide, from [Choose the collector device](#choose-the-collector-device).
+3. In the app, save the new collector's address and [pair the phone](#control-from-the-app) with it.
+4. Tap **Import**, choose the file, check the number of readings and the dates, then tap **Add to this collector**.
+5. Export from the old collector once more, import that file too, and switch the old collector off. This adds what was saved in the
+   meantime; nothing is added twice.
+
+Only a file made by **Export** is accepted, and a damaged one changes nothing. The file is a ZIP: unpack it to open `env.csv` in a
+spreadsheet, but import the original. The new collector keeps its history from before the last import as `env.csv.before-import`,
+next to `env.csv`.
+
+Schedules, notifications and paired phones are not in the file: set them up again. The purifier's password isn't in it either.
+The file is not encrypted, so keep it somewhere private: it shows when you were at home and cooking.
 
 ## Update the collector
 

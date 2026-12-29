@@ -216,6 +216,7 @@ fun SettingsScreen(
                         "Dismiss", { AppSettings.setStepPending(StepId.HOME_LOCATION.name, false) })
                 }
                 GeneralSection(onEditQuickTiles)
+                HomeLocationSection()
                 RoomSection()
                 ComfortSection()
                 ThresholdSection()
@@ -234,8 +235,9 @@ fun SettingsScreen(
                     Icon(Icons.Rounded.Restore, contentDescription = null, modifier = Modifier.size(18.dp))
                     Text("Reset to defaults", modifier = Modifier.padding(start = 8.dp))
                 }
-                HomeLocationSection()
-                AdvancedSection(nowModel, controlModel, advancedOpen, { advancedOpen = it }, collectorCard, onOpenGuide)
+                ControlCard(controlModel)
+                HistoryCard(nowModel, controlModel)
+                AdvancedSection(nowModel, advancedOpen, { advancedOpen = it }, collectorCard, onOpenGuide)
                 Spacer(Modifier.height(16.dp))
             }
         }
@@ -500,7 +502,6 @@ private fun CreditsSection() {
 @Composable
 private fun AdvancedSection(
     nowModel: NowModel,
-    controlModel: ControlModel,
     expanded: Boolean,
     onExpandedChange: (Boolean) -> Unit,
     collectorCard: BringIntoViewRequester,
@@ -531,7 +532,6 @@ private fun AdvancedSection(
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Box(Modifier.bringIntoViewRequester(collectorCard)) { CollectorSection(nowModel, onOpenGuide) }
                 TailscaleSection()
-                PairedPhonesCard(controlModel)
                 DiagnoseSection()
             }
         }
@@ -633,7 +633,7 @@ private fun CollectorSection(nowModel: NowModel, onOpenGuide: () -> Unit) {
     var downloadFailed by remember { mutableStateOf(false) }
     var historyCount by remember { mutableStateOf<Int?>(null) }
 
-    androidx.compose.runtime.LaunchedEffect(Unit) { historyCount = HistoryStore.readings(context).size }
+    androidx.compose.runtime.LaunchedEffect(nowModel.historyVersion) { historyCount = HistoryStore.readings(context).size }
 
     SettingsCard(Icons.Rounded.Router, "Collector", "The always-on device that logs the purifier (phone, Raspberry Pi or computer).") {
         OutlinedTextField(

@@ -152,7 +152,7 @@ fun PairCard(model: ControlModel, onPair: () -> Unit) {
                 Icon(Icons.Rounded.SettingsRemote, contentDescription = null, tint = c.onSecondaryContainer)
                 Text("Control the purifier from this phone", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             }
-            Text("Pair it once to change the settings here. You can also do it later in Settings → Advanced.",
+            Text("Pair it once to change the settings here. You can also do it later in Settings → Control.",
                 style = MaterialTheme.typography.bodyMedium)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), itemVerticalAlignment = Alignment.CenterVertically) {
                 Button(onClick = onPair) { Text("Pair now") }

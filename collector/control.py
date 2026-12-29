@@ -203,6 +203,7 @@ class Control:
         self._pairing: dict | None = None
         self._one_command = threading.Lock()
         self.schedules = None                # schedules.py, set by logger.py
+        self.import_history = None           # transfer.merge, set by logger.py
 
     # ── from the purifier ──
 
@@ -425,6 +426,22 @@ class Control:
                 print("a paired phone was removed", flush=True)
         return self._phones(left, own)
 
+    # ── history from another collector ──
+
+    def add_history(self, key: str) -> dict:
+        """Merges the file that api.py has unpacked (transfer.py)."""
+        if not self.paired(key):
+            raise ControlError(401, "this phone is not paired")
+        try:
+            result = self.import_history()
+        except ValueError as e:
+            raise ControlError(400, str(e)) from None
+        except OSError as e:   # e.g. a full disk
+            traceback.print_exc()
+            raise ControlError(500, f"the history can't be saved: {e.strerror or e}") from None
+        print("history imported:", result, flush=True)
+        return result
+
     # ── local server ──
 
     def serve(self, port: int = PORT) -> ThreadingHTTPServer | None:
@@ -490,6 +507,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self.server.control.pair(self._body())
             if self.path == "/api/phones":
                 return 200, self.server.control.remove_phone(self._key(), self._body())
+            if self.path == "/api/import" and self.server.control.import_history:
+                self._body()   # {}; as everywhere, no answer to a web page
+                return 200, self.server.control.add_history(self._key())
             raise ControlError(404, "Not found")
         self._answer(handle)
 

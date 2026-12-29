@@ -98,7 +98,7 @@ Closing the sheet stops asking. Opening it again within the time replaces this p
 
 ## Paired phones
 
-A card in Settings → Advanced, right under "Collector": "Paired phones · Phones that can control the purifier." Each row has the phone's
+(Since 29 December 2026 the card "Control", above History and Advanced.) A card in Settings → Advanced, right under "Collector": "Paired phones · Phones that can control the purifier." Each row has the phone's
 name, the pairing date and "Remove"; this phone is marked "this phone". A phone that is not paired sees only the button
 "Pair this phone", because the list needs a key. The card is hidden in demo mode, with a collector from before 1.3 and with a
 model that control does not support.

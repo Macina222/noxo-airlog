@@ -38,7 +38,7 @@ const val UPDATE_ANCHOR = "update-the-collector"
 val GUIDE_ANCHORS = setOf(
     "supported-purifiers", "choose-the-collector-device", "what-you-need", "install-android-phone", "install-raspberry-pi",
     "install-computer", "connect-your-purifier", "reserve-the-purifiers-ip", "start-automatically", "notifications",
-    "home-location", "connect-the-app", "control-from-the-app", UPDATE_ANCHOR,
+    "home-location", "connect-the-app", "control-from-the-app", "move-to-another-collector", UPDATE_ANCHOR,
 )
 
 /**

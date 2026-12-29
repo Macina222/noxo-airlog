@@ -1,6 +1,7 @@
-import csv, json, os, signal, sys, time, traceback
+import csv, json, os, signal, sys, threading, time, traceback
 from datetime import datetime, timezone
 import paho.mqtt.client as mqtt
+import transfer
 from control import Control
 from schedules import Schedules
 
@@ -67,6 +68,7 @@ COLS = ["timestamp_utc", "temp_c", "humidity_pct", "pm25", "pm10",
 state = {}
 last_ts = None
 control = None  # control.py: commands from the app; set when the logger runs
+file_lock = threading.Lock()  # an import (transfer.py) puts a new env.csv in place while readings keep coming
 
 def migrate_csv_header():
     if not os.path.exists(OUT):
@@ -108,12 +110,13 @@ def write_row(ts, d):
            num(d.get("p25r")), num(d.get("p10r")), num(d.get("va10")),
            num(d.get("noxl")), num(d.get("hcho")), num(d.get("hchr"))]
     row += [state.get(k, "") for k in STATE_KEYS]
-    new = not os.path.exists(OUT)
-    with open(OUT, "a", newline="") as f:
-        w = csv.writer(f)
-        if new:
-            w.writerow(COLS)
-        w.writerow(row)
+    with file_lock:
+        new = not os.path.exists(OUT)
+        with open(OUT, "a", newline="") as f:
+            w = csv.writer(f)
+            if new:
+                w.writerow(COLS)
+            w.writerow(row)
     print(ts, "saved", flush=True)
 
 def on_connect(cl, ud, flags, rc, props=None):
@@ -178,6 +181,7 @@ if __name__ == "__main__":
     control = Control(root, lambda payload: cl.publish(f"{root}/{serial}/command", json.dumps(payload)), cl.is_connected)
     control.schedules = Schedules(control)
     control.schedules.start()
+    control.import_history = lambda: transfer.merge(transfer.IMPORT_FILE, OUT, COLS, file_lock)
     control.serve()
 
     stop = False

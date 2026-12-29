@@ -5,7 +5,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Smartphone
+import androidx.compose.material.icons.rounded.SettingsRemote
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
@@ -38,10 +38,10 @@ import java.util.Locale
 
 private val PAIRED_ON = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH)
 
-/** Settings → Advanced: who may control the purifier. Any paired phone can remove any other, e.g. a lost one. */
+/** Settings → Control: who may control the purifier. Any paired phone can remove any other, e.g. a lost one. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun PairedPhonesCard(model: ControlModel) {
+fun ControlCard(model: ControlModel) {
     val scope = rememberCoroutineScope()
     var error by remember { mutableStateOf<String?>(null) }
     var removing by remember { mutableStateOf<PairedPhone?>(null) }
@@ -55,7 +55,7 @@ fun PairedPhonesCard(model: ControlModel) {
     if (AppSettings.demoMode || !AppSettings.collectorSet || model.problem?.problem == ControlProblem.COLLECTOR_TOO_OLD ||
         info?.supported == false) return
 
-    SettingsCard(Icons.Rounded.Smartphone, "Paired phones", "Phones that can control the purifier.") {
+    SettingsCard(Icons.Rounded.SettingsRemote, "Control", "Paired phones can control the purifier.") {
         val phones = model.phones
         val problem = error ?: model.problem?.let(::controlMessage)
         when {
