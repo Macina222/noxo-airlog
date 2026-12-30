@@ -102,6 +102,7 @@ footer{margin-top:clamp(72px,10vw,150px);padding:30px var(--gut) 44px;border-top
  .photo{max-width:200px}
  .steps{border-top:0;border-left:4px solid var(--violet);margin-left:9px}.steps li{padding:0 0 34px 28px}.steps li:before{left:-13px;top:4px}
 }
+@media screen{.wait{opacity:0}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -236,6 +237,15 @@ day.addEventListener("pointerup",e=>{if(!held)return;held=false;if(e.pointerType
 // The focus frame is for the keyboard only.
 s.addEventListener("keydown",()=>day.classList.remove("pointer"));
 day.addEventListener("pointercancel",()=>held=false);
+// Blocks float in once, when the page opens or they first scroll into view.
+if(!matchMedia("(prefers-reduced-motion:reduce)").matches){
+ const io=new IntersectionObserver(es=>{let n=0;for(const e of es){
+  const above=e.boundingClientRect.bottom<0;if(!e.isIntersecting&&!above)continue;
+  io.unobserve(e.target);e.target.classList.remove("wait");
+  if(!above)e.target.animate([{opacity:0,translate:"0 32px"},{opacity:1,translate:"0 0"}],{duration:650,delay:90*n++,easing:"cubic-bezier(.2,.7,.2,1)",fill:"backwards"});
+ }},{rootMargin:"0px 0px -8% 0px"});
+ document.querySelectorAll(".lead>*,main>section>*").forEach(e=>{e.classList.add("wait");io.observe(e)});
+}
 </script>
 </body>
 </html>
