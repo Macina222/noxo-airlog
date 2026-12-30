@@ -138,6 +138,9 @@ fun DysonApp(linkedTab: AppTab? = null, onLinkOpened: () -> Unit = {}) {
     val scope = rememberCoroutineScope()
     // Settings is a full page opened from the top-right button, not a tab.
     var settingsOpen by rememberSaveable { mutableStateOf(false) }
+    // Settings → Notifications → "Manage notifications": a full page over Settings.
+    var notificationsOpen by rememberSaveable { mutableStateOf(false) }
+    var notificationsBack by remember { mutableStateOf(BackPreview()) }
     val motion = MaterialTheme.motionScheme
     // Now-screen data lives here, so it is kept (and refreshed) while other tabs are open.
     val nowModel = rememberNowModel()
@@ -149,6 +152,7 @@ fun DysonApp(linkedTab: AppTab? = null, onLinkOpened: () -> Unit = {}) {
     LaunchedEffect(linkedTab) {
         val tab = linkedTab ?: return@LaunchedEffect
         settingsOpen = false
+        notificationsOpen = false
         pager.scrollToPage(tab.ordinal)
         nowModel.retry()   // recompute now: the tank question may be newer than the last 10-min recompute
         onLinkOpened()
@@ -237,6 +241,16 @@ fun DysonApp(linkedTab: AppTab? = null, onLinkOpened: () -> Unit = {}) {
             throw e
         }
     }
+    // Back on "Manage notifications": back to Settings (declared after Settings, so it wins).
+    PredictiveBackHandler(enabled = notificationsOpen) { events ->
+        try {
+            events.collect { notificationsBack = BackPreview(it.progress, it.swipeEdge == BackEventCompat.EDGE_LEFT) }
+            notificationsOpen = false
+        } catch (e: CancellationException) {
+            notificationsBack = BackPreview()
+            throw e
+        }
+    }
     // Back on "What's inside": back to Welcome or Settings → About (declared after Settings, so it wins).
     PredictiveBackHandler(enabled = learnMoreOpen && !guideOpen) { events ->
         events.collect { }
@@ -314,6 +328,10 @@ fun DysonApp(linkedTab: AppTab? = null, onLinkOpened: () -> Unit = {}) {
                 controlModel = controlModel,
                 onBack = { settingsOpen = false },
                 onEditQuickTiles = openTilesEditor,
+                onManageNotifications = {
+                    notificationsBack = BackPreview()
+                    notificationsOpen = true
+                },
                 onOpenGuide = openGuide,
                 onOpenGuideStep = openGuideStep,
                 onOpenWhatsInside = { learnMoreOpen = true },
@@ -333,6 +351,13 @@ fun DysonApp(linkedTab: AppTab? = null, onLinkOpened: () -> Unit = {}) {
                 onBack = { tilesEditorOpen = false },
                 modifier = Modifier.predictiveBack(tilesBack),
             )
+        }
+        AnimatedVisibility(
+            visible = notificationsOpen,
+            enter = fadeIn(motion.defaultEffectsSpec()) + scaleIn(motion.defaultSpatialSpec(), initialScale = 0.92f),
+            exit = fadeOut(motion.fastEffectsSpec()) + scaleOut(motion.fastSpatialSpec(), targetScale = 0.85f),
+        ) {
+            NotificationsScreen(controlModel, onBack = { notificationsOpen = false }, modifier = Modifier.predictiveBack(notificationsBack))
         }
         AnimatedVisibility(
             visible = dataGuideOpen,

@@ -149,6 +149,7 @@ fun SettingsScreen(
     controlModel: ControlModel,
     onBack: () -> Unit,
     onEditQuickTiles: () -> Unit,
+    onManageNotifications: () -> Unit,
     onOpenGuide: () -> Unit,
     onOpenGuideStep: (StepId) -> Unit,
     onOpenWhatsInside: () -> Unit,
@@ -239,6 +240,7 @@ fun SettingsScreen(
                     Icon(Icons.Rounded.Restore, contentDescription = null, modifier = Modifier.size(18.dp))
                     Text("Reset to defaults", modifier = Modifier.padding(start = 8.dp))
                 }
+                NotificationsCard(controlModel, onManageNotifications, onSetUp = { onOpenGuideStep(StepId.NOTIFY) })
                 ControlCard(controlModel)
                 HistoryCard(nowModel, controlModel)
                 AdvancedSection(nowModel, advancedOpen, { advancedOpen = it }, collectorCard, onOpenGuide)
@@ -602,14 +604,14 @@ private fun TailscaleSection() {
 
 /** The whole row switches, so a screen reader reads the text with it. */
 @Composable
-private fun SwitchRow(title: String, text: String?, checked: Boolean, onChange: (Boolean) -> Unit) {
+internal fun SwitchRow(title: String, text: String?, checked: Boolean, onChange: (Boolean) -> Unit, enabled: Boolean = true) {
     Row(verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(checked, role = Role.Switch, onValueChange = onChange)) {
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(checked, enabled, role = Role.Switch, onValueChange = onChange)) {
         Column(Modifier.weight(1f).padding(end = 12.dp)) {
             Text(title, style = MaterialTheme.typography.bodyLarge)
             if (text != null) Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Switch(checked = checked, onCheckedChange = null)
+        Switch(checked = checked, onCheckedChange = null, enabled = enabled)
     }
 }
 
