@@ -20,6 +20,7 @@ import androidx.compose.material.icons.rounded.Info
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Sensors
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.material.icons.rounded.Build
@@ -358,6 +359,7 @@ private fun HomeLocationSection() {
 
 // --- About -------------------------------------------------------------------------------------
 
+private const val WEBSITE_URL = "https://macina222.github.io/noxo-airlog/"
 private const val GITHUB_URL = "https://github.com/Macina222/noxo-airlog"
 const val FEEDBACK_URL = "$GITHUB_URL/issues/new/choose" // GitHub's form picker (.github/ISSUE_TEMPLATE)
 
@@ -391,6 +393,7 @@ private fun AboutSection(onOpenWhatsInside: () -> Unit, onOpenDataGuide: () -> U
             var noticeOpen by rememberSaveable { mutableStateOf(false) }
             if (noticeOpen) AuthorNoticeDialog(onClose = { noticeOpen = false })
             AboutButton(Icons.Rounded.Favorite, "Notice from Author") { noticeOpen = true }
+            AboutButton(Icons.Rounded.Language, "Website", external = true) { uriHandler.openUri(WEBSITE_URL) }
             AboutButton(Icons.Rounded.Code, "Source code on GitHub", external = true) { uriHandler.openUri(GITHUB_URL) }
             AboutButton(Icons.Rounded.Feedback, "Send feedback", external = true) { uriHandler.openUri(FEEDBACK_URL) }
             UpdateCheck(version)
