@@ -10,6 +10,7 @@
 :root{color-scheme:light dark;--ink:#0B1220;--page:#FAF8FF;--text:#1D1A26;--soft:#5A5568;--violet:#6D4AFF;--wash:#E6DEFF;--line:#D5CEE6;--gut:clamp(20px,5vw,80px)}
 @media(prefers-color-scheme:dark){:root{--page:#15121E;--text:#ECE7F6;--soft:#ACA5BD;--violet:#CABEFF;--wash:#2A2050;--line:#3D3650}}
 *{box-sizing:border-box;margin:0}
+@media(prefers-reduced-motion:no-preference){html{scroll-behavior:smooth}}
 body{font:400 18px/1.55 "AirLog",system-ui,sans-serif;background:var(--page);color:var(--text);-webkit-font-smoothing:antialiased}
 img{display:block;max-width:100%;height:auto}
 a{color:inherit;text-underline-offset:.2em}
