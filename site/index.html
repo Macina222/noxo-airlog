@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Noxo AirLog: an Android app for Dyson air purifiers</title>
+<meta name="description" content="See your air minute by minute, find what caused each spike, and control and schedule your Dyson purifier from Android. Free and open source.">
+<style>
+@font-face{font-family:"AirLog";src:url(airlog.woff2) format("woff2");font-weight:1 1000;font-stretch:25% 151%;font-display:swap}
+:root{color-scheme:light dark;--ink:#0B1220;--page:#FAF8FF;--text:#1D1A26;--soft:#5A5568;--violet:#6D4AFF;--wash:#E6DEFF;--line:#D5CEE6;--gut:clamp(20px,5vw,80px)}
+@media(prefers-color-scheme:dark){:root{--page:#15121E;--text:#ECE7F6;--soft:#ACA5BD;--violet:#CABEFF;--wash:#2A2050;--line:#3D3650}}
+*{box-sizing:border-box;margin:0}
+body{font:400 18px/1.55 "AirLog",system-ui,sans-serif;background:var(--page);color:var(--text);-webkit-font-smoothing:antialiased}
+img{display:block;max-width:100%;height:auto}
+a{color:inherit;text-underline-offset:.2em}
+:focus-visible{outline:3px solid currentColor;outline-offset:3px;border-radius:6px}
+h1,h2{font-weight:650;line-height:1.05;letter-spacing:-.02em;text-wrap:balance}
+h2{font-size:clamp(34px,4.4vw,60px);font-stretch:112%}
+
+/* Hero: the colour of the chosen minute */
+.hero{--on:var(--ink);overflow-x:clip;background:var(--tier,#22C55E);color:var(--on);transition:background-color .25s;position:relative;display:flex;flex-direction:column;min-height:min(100svh,940px)}
+.hero[data-dark]{--on:#fff}
+.bar{display:flex;align-items:center;gap:28px;padding:22px var(--gut);font-weight:550;font-size:17px}
+.bar .name{display:flex;align-items:center;gap:10px;margin-right:auto;text-decoration:none;font-size:20px}
+.name svg{width:36px;height:36px;border-radius:50%;background:#6D4AFF;padding:7px;fill:#fff}
+.bar a:not(.name){text-decoration:none}.bar a:not(.name):hover{text-decoration:underline}
+.lead{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:clamp(24px,4.5vh,48px) clamp(24px,5vw,90px);padding:clamp(12px,3vh,40px) var(--gut) 0}
+h1{font-size:clamp(38px,5.5vw,84px);font-stretch:112%;grid-column:1/-1;max-width:17ch}
+.lead p{max-width:46ch}
+.actions{display:flex;flex-wrap:wrap;gap:12px;margin-top:28px}
+.btn{display:inline-block;padding:14px 26px;border-radius:99px;font-weight:600;text-decoration:none;border:2px solid var(--ink);background:var(--ink);color:#fff}
+.btn.alt{background:none;color:inherit;border-color:currentColor}
+.lead .needs{font-size:16px;margin-top:20px}
+.moment{align-self:end}
+.when{font-size:20px;font-weight:550;font-variant-numeric:tabular-nums}
+.tier{display:block;font-size:clamp(84px,10.6vw,170px);line-height:.98;font-weight:750;letter-spacing:-.04em;white-space:nowrap;margin-left:-.04em;transition:font-stretch .35s}
+.values{display:flex;flex-wrap:wrap;gap:6px 30px;margin-top:14px;padding:0;list-style:none;font-variant-numeric:tabular-nums}
+.values b{font-weight:700;font-size:22px;margin-left:5px;display:inline-block;min-width:2ch}
+.day{position:relative;margin-top:auto;padding-top:34px}
+.plot{position:relative;height:clamp(150px,24vh,220px)}
+.plot svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.plot path{vector-effect:non-scaling-stroke}
+.head{position:absolute;top:-14px;bottom:0;width:2px;margin-left:-1px;background:var(--on);pointer-events:none}
+.head i{position:absolute;left:50%;width:22px;height:22px;margin:-11px;border-radius:50%;background:var(--on);border:4px solid var(--tier,#22C55E);box-shadow:0 0 0 2px var(--on);transition:border-color .25s}
+.note{position:absolute;transform:translate(16px,-6px);font-weight:600;font-size:16px;line-height:1.25;white-space:nowrap;pointer-events:none}
+.note span{display:block;font-weight:450}
+.plot input{position:absolute;inset:-20px 0 0;width:100%;height:calc(100% + 20px);opacity:0;cursor:ew-resize;margin:0;touch-action:pan-y}
+.plot:has(input:focus-visible){outline:3px solid var(--on);outline-offset:-3px}
+.good{position:absolute;left:46%;transform:translateY(-100%);font-size:14px;padding-bottom:3px;pointer-events:none}
+.ticks{position:relative;height:42px;background:var(--ink);color:#fff;font-size:14px;font-variant-numeric:tabular-nums}
+.ticks span{position:absolute;transform:translateX(-50%);line-height:42px}
+
+/* The rest stays quiet */
+section{padding:clamp(72px,10vw,150px) var(--gut) 0}
+.phone{border-radius:clamp(24px,2.8vw,38px);border:7px solid var(--ink);background:#FAF8FF;width:100%}
+@media(prefers-color-scheme:dark){.phone{border-color:#3D3650}}
+section p{color:var(--soft);max-width:52ch;margin-top:18px}
+section p strong{color:var(--text);font-weight:600}
+.cause{display:grid;grid-template-columns:5fr 3.4fr 3.4fr;gap:clamp(24px,4vw,64px);align-items:start}
+.cause .phone:last-child{margin-top:90px}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:clamp(40px,8vw,130px)}
+.crop{margin-top:40px;height:clamp(420px,44vw,660px);overflow:hidden;max-width:440px;border-bottom:2px solid var(--line)}
+.crop .phone{border-bottom:0}
+.pair>div{display:flex;flex-direction:column}.pair .crop{margin-top:auto}.pair p{margin-bottom:40px}
+.ahead{margin-top:clamp(72px,10vw,150px);padding-block:clamp(64px,8vw,120px);background:var(--wash);display:grid;grid-template-columns:4fr 7fr;gap:clamp(32px,6vw,100px);align-items:center}
+.report{display:grid;grid-template-columns:minmax(0,440px) 1fr;gap:clamp(32px,8vw,130px);align-items:center}
+.steps{list-style:none;padding:0;margin-top:52px;display:grid;grid-template-columns:repeat(3,1fr);border-top:4px solid var(--violet)}
+.steps li{padding:26px 36px 0 0;position:relative}
+.steps li:before{content:"";position:absolute;top:-13px;left:0;width:22px;height:22px;border-radius:50%;background:var(--violet);border:5px solid var(--page)}
+.steps h3{font-size:25px;font-weight:650;line-height:1.2}
+.steps p{margin-top:10px;font-size:17px}
+#setup .btn{background:#6D4AFF;border-color:#6D4AFF}#setup .btn.alt{background:none;border-color:currentColor}
+.last{display:grid;grid-template-columns:1fr 1fr;gap:clamp(40px,8vw,130px)}
+.last h2{font-size:clamp(28px,2.7vw,38px)}
+.last a{color:var(--violet);font-weight:600}
+.privacy{display:grid;grid-template-columns:5fr 7fr;gap:clamp(32px,6vw,100px);align-items:start}
+.privacy ul{list-style:none;padding:0}
+.privacy h3{font-size:23px;font-weight:650;line-height:1.25}
+.facts li+li{margin-top:30px}.facts p{margin-top:6px}
+.privacy a{color:var(--violet);font-weight:600}
+details{margin-top:40px;border-top:1px solid var(--line);padding-top:20px}
+summary{cursor:pointer;font-weight:600;font-size:19px}
+details li{margin-top:14px;color:var(--soft);max-width:60ch}details strong{color:var(--text);font-weight:600}
+.about{display:grid;grid-template-columns:minmax(0,340px) 1fr;gap:clamp(32px,6vw,100px);align-items:center}
+.photo{width:100%;aspect-ratio:1;object-fit:cover;border-radius:50%;background:var(--wash);display:grid;place-items:center;color:var(--soft)}
+.about a{color:var(--violet);font-weight:600}
+footer{margin-top:clamp(72px,10vw,150px);padding:30px var(--gut) 44px;border-top:1px solid var(--line);color:var(--soft);font-size:16px;display:flex;flex-wrap:wrap;gap:12px 40px;justify-content:space-between}
+@media(max-width:860px){
+ body{font-size:17px}
+ .bar{padding-block:16px;gap:18px}.bar .opt{display:none}
+ .lead,.cause,.pair,.ahead,.report,.steps,.last,.about,.privacy{grid-template-columns:minmax(0,1fr)}
+ .hero{min-height:0}.tier{font-size:22vw}.moment{margin-top:16px}
+ .values{gap:2px 20px}.values b{font-size:19px}
+ .cause{grid-template-columns:1fr 1fr;gap:28px 14px}.cause>div{grid-column:1/-1}.cause .phone:last-child{margin-top:44px}
+ .phone{border-width:5px}.crop{height:460px}.crop{max-width:320px}.report .crop{order:2;margin-top:0}
+ .ticks span:nth-child(odd){display:none}
+ .note{transform:translate(calc(-100% - 24px),-6px);text-align:right}.good{left:33%}
+ .photo{max-width:200px}
+ .steps{border-top:0;border-left:4px solid var(--violet);margin-left:9px}.steps li{padding:0 0 34px 28px}.steps li:before{left:-13px;top:4px}
+}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header class="hero" id="hero">
+ <nav class="bar" aria-label="Main">
+  <a class="name" href="#hero"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.35,17.95c-0.28,0.89,-1.01,1.62,-1.9,1.9c-1.51,0.48,-2.94,-0.23,-3.59,-1.42C8.51,17.78,9.03,17.0,9.77,17.0h0.01c0.34,0.0,0.68,0.16,0.84,0.46c0.17,0.32,0.5,0.54,0.89,0.54c0.55,0.0,1.0,-0.45,1.0,-1.0s-0.45,-1.0,-1.0,-1.0H3.0c-0.55,0.0,-1.0,-0.45,-1.0,-1.0v0.0c0.0,-0.55,0.45,-1.0,1.0,-1.0h8.5C13.46,14.0,15.0,15.9,14.35,17.95ZM18.91,5.67c-0.29,-1.26,-1.32,-2.29,-2.58,-2.58c-1.76,-0.4,-3.37,0.53,-4.02,1.98C12.0,5.74,12.48,6.5,13.21,6.5h0.0c0.39,0.0,0.75,-0.22,0.9,-0.57C14.34,5.38,14.87,5.0,15.5,5.0C16.33,5.0,17.0,5.67,17.0,6.5S16.33,8.0,15.5,8.0H3.0C2.45,8.0,2.0,8.45,2.0,9.0v0.0c0.0,0.55,0.45,1.0,1.0,1.0h12.5C17.7,10.0,19.43,7.96,18.91,5.67ZM18.4,11.0L3.0,11.0c-0.55,0.0,-1.0,0.45,-1.0,1.0v0.0c0.0,0.55,0.45,1.0,1.0,1.0h15.5c0.83,0.0,1.5,0.67,1.5,1.5c0.0,0.63,-0.38,1.16,-0.93,1.39c-0.36,0.15,-0.57,0.51,-0.57,0.9v0.0c0.0,0.73,0.76,1.21,1.43,0.91c1.43,-0.64,2.35,-2.21,2.0,-3.93C21.59,12.13,20.07,11.0,18.4,11.0Z"/></svg>Noxo AirLog</a>
+  <a class="opt" href="#features">Features</a><a href="#setup">Setup</a><a class="opt" href="#privacy">Privacy</a><a class="opt" href="#about">About me</a><a href="https://github.com/Macina222/noxo-airlog">GitHub</a>
+ </nav>
+ <div class="lead">
+  <h1>See what your purifier knows about your air</h1>
+  <div>
+   <p>Noxo AirLog is a free Android app that keeps the full history of your Dyson purifier, suggests what caused each spike and lets you control it.</p>
+   <div class="actions"><a class="btn" href="https://github.com/Macina222/noxo-airlog/releases/latest">Download for Android</a><a class="btn alt" href="#setup">See what you need</a></div>
+   <p class="needs">For the Dyson Purifier Humidify+Cool Formaldehyde (PH04). Android 12 or newer.</p>
+  </div>
+  <div class="moment">
+   <div class="when" id="when">Fri 06:30</div>
+   <strong class="tier" id="tier">Good</strong>
+   <ul class="values" id="values"></ul>
+  </div>
+ </div>
+ <div class="day">
+  <div class="plot" id="plot">
+   <svg viewBox="0 0 1000 200" preserveAspectRatio="none" aria-hidden="true">
+    <path d="M0 150.0H1000" stroke="currentColor" stroke-width="1.5" stroke-dasharray="7 7" opacity=".55"/>
+    <path d="M0.0 164.0L3.48 160.0L6.97 156.0L10.45 155.0L13.94 155.0L17.42 155.0L20.91 159.0L24.39 160.0L27.87 173.5L31.36 170.0L34.84 173.5L38.33 175.0L41.81 173.5L45.3 170.0L48.78 170.0L52.26 170.0L55.75 170.0L59.23 169.0L62.72 167.5L66.2 169.0L69.69 170.0L73.17 167.5L76.66 166.0L80.14 165.0L83.62 155.0L87.11 150.0L90.59 151.5L94.08 155.0L97.56 156.0L101.05 157.5L104.53 159.0L108.01 157.5L111.5 157.5L114.98 159.0L118.47 159.0L121.95 159.0L125.44 146.5L128.92 146.5L132.4 148.5L135.89 150.0L139.37 150.0L142.86 152.5L146.34 153.5L149.83 153.5L153.31 156.0L156.79 157.5L160.28 159.0L163.76 159.0L167.25 160.0L170.73 161.0L174.22 164.0L177.7 165.0L181.18 166.0L184.67 167.5L188.15 171.5L191.64 172.5L195.12 176.5L198.61 176.5L202.09 180.0L205.57 175.0L209.06 179.0L212.54 179.0L216.03 182.0L219.51 180.5L223.0 180.5L226.48 183.5L229.97 183.5L233.45 184.5L236.93 184.5L240.42 184.5L243.9 186.0L247.39 186.0L250.87 186.0L254.36 184.5L257.84 184.5L261.32 184.5L264.81 184.5L268.29 184.5L271.78 186.0L275.26 186.0L278.75 184.5L282.23 184.5L285.71 178.0L289.2 175.0L292.68 175.0L296.17 128.0L299.65 105.5L303.14 125.0L306.62 133.5L310.1 144.5L313.59 153.0L317.07 157.0L320.56 159.5L324.04 162.5L327.53 168.0L331.01 175.0L334.49 176.5L337.98 178.0L341.46 179.0L344.95 182.0L348.43 180.5L351.92 183.5L355.4 183.5L358.89 184.5L362.37 184.5L365.85 183.5L369.34 184.5L372.82 184.5L376.31 184.5L379.79 186.0L383.28 186.0L386.76 187.5L390.24 186.0L393.73 186.0L397.21 186.0L400.7 186.0L404.18 186.0L407.67 187.5L411.15 186.0L414.63 186.0L418.12 186.0L421.6 186.0L425.09 187.5L428.57 186.0L432.06 187.5L435.54 186.0L439.02 186.0L442.51 184.5L445.99 186.0L449.48 186.0L452.96 186.0L456.45 184.5L459.93 183.5L463.41 183.5L466.9 183.5L470.38 183.5L473.87 183.5L477.35 184.5L480.84 184.5L484.32 184.5L487.8 184.5L491.29 184.5L494.77 184.5L498.26 183.5L501.74 184.5L505.23 184.5L508.71 184.5L512.2 184.5L515.68 184.5L519.16 184.5L522.65 186.0L526.13 186.0L529.62 186.0L533.1 186.0L536.59 187.5L540.07 187.5L543.55 186.0L547.04 187.5L550.52 187.5L554.01 187.5L557.49 189.0L560.98 189.0L564.46 189.0L567.94 189.0L571.43 189.0L574.91 189.0L578.4 189.0L581.88 189.0L585.37 189.0L588.85 189.0L592.33 190.5L595.82 190.0L599.3 190.0L602.79 190.0L606.27 190.0L609.76 190.0L613.24 190.0L616.72 190.5L620.21 190.5L623.69 190.5L627.18 190.5L630.66 190.5L634.15 190.5L637.63 190.5L641.11 190.5L644.6 190.5L648.08 190.5L651.57 190.5L655.05 190.5L658.54 190.5L662.02 190.5L665.51 190.5L668.99 190.0L672.47 190.5L675.96 190.5L679.44 190.5L682.93 185.0L686.41 179.0L689.9 179.0L693.38 177.5L696.86 179.0L700.35 177.5L703.83 177.5L707.32 82.5L710.8 169.5L714.29 20.5L717.77 53.0L721.25 151.5L724.74 150.0L728.22 146.5L731.71 143.5L735.19 141.5L738.68 141.5L742.16 143.5L745.64 141.5L749.13 143.5L752.61 143.5L756.1 145.0L759.58 146.5L763.07 146.5L766.55 148.5L770.03 148.5L773.52 146.5L777.0 146.5L780.49 146.5L783.97 146.5L787.46 146.5L790.94 145.0L794.43 143.5L797.91 143.5L801.39 143.5L804.88 143.5L808.36 143.5L811.85 143.5L815.33 145.0L818.82 146.5L822.3 146.5L825.78 148.5L829.27 148.5L832.75 148.5L836.24 146.5L839.72 123.5L843.21 113.5L846.69 115.0L850.17 120.0L853.66 123.5L857.14 125.0L860.63 126.5L864.11 130.0L867.6 130.0L871.08 131.5L874.56 133.5L878.05 133.5L881.53 133.5L885.02 133.5L888.5 133.5L891.99 133.5L895.47 133.5L898.95 133.5L902.44 131.5L905.92 130.0L909.41 126.5L912.89 126.5L916.38 111.0L919.86 119.5L923.34 130.0L926.83 131.5L930.31 131.5L933.8 131.5L937.28 133.5L940.77 133.5L944.25 133.5L947.74 133.5L951.22 135.0L954.7 136.5L958.19 138.5L961.67 140.0L965.16 140.0L968.64 140.0L972.13 140.0L975.61 114.0L979.09 128.0L982.58 143.5L986.06 143.5L989.55 143.5L993.03 145.0L996.52 143.5L1000.0 145.0L1000 200L0 200Z" fill="currentColor" opacity=".14"/>
+    <path d="M0.0 164.0L3.48 160.0L6.97 156.0L10.45 155.0L13.94 155.0L17.42 155.0L20.91 159.0L24.39 160.0L27.87 173.5L31.36 170.0L34.84 173.5L38.33 175.0L41.81 173.5L45.3 170.0L48.78 170.0L52.26 170.0L55.75 170.0L59.23 169.0L62.72 167.5L66.2 169.0L69.69 170.0L73.17 167.5L76.66 166.0L80.14 165.0L83.62 155.0L87.11 150.0L90.59 151.5L94.08 155.0L97.56 156.0L101.05 157.5L104.53 159.0L108.01 157.5L111.5 157.5L114.98 159.0L118.47 159.0L121.95 159.0L125.44 146.5L128.92 146.5L132.4 148.5L135.89 150.0L139.37 150.0L142.86 152.5L146.34 153.5L149.83 153.5L153.31 156.0L156.79 157.5L160.28 159.0L163.76 159.0L167.25 160.0L170.73 161.0L174.22 164.0L177.7 165.0L181.18 166.0L184.67 167.5L188.15 171.5L191.64 172.5L195.12 176.5L198.61 176.5L202.09 180.0L205.57 175.0L209.06 179.0L212.54 179.0L216.03 182.0L219.51 180.5L223.0 180.5L226.48 183.5L229.97 183.5L233.45 184.5L236.93 184.5L240.42 184.5L243.9 186.0L247.39 186.0L250.87 186.0L254.36 184.5L257.84 184.5L261.32 184.5L264.81 184.5L268.29 184.5L271.78 186.0L275.26 186.0L278.75 184.5L282.23 184.5L285.71 178.0L289.2 175.0L292.68 175.0L296.17 128.0L299.65 105.5L303.14 125.0L306.62 133.5L310.1 144.5L313.59 153.0L317.07 157.0L320.56 159.5L324.04 162.5L327.53 168.0L331.01 175.0L334.49 176.5L337.98 178.0L341.46 179.0L344.95 182.0L348.43 180.5L351.92 183.5L355.4 183.5L358.89 184.5L362.37 184.5L365.85 183.5L369.34 184.5L372.82 184.5L376.31 184.5L379.79 186.0L383.28 186.0L386.76 187.5L390.24 186.0L393.73 186.0L397.21 186.0L400.7 186.0L404.18 186.0L407.67 187.5L411.15 186.0L414.63 186.0L418.12 186.0L421.6 186.0L425.09 187.5L428.57 186.0L432.06 187.5L435.54 186.0L439.02 186.0L442.51 184.5L445.99 186.0L449.48 186.0L452.96 186.0L456.45 184.5L459.93 183.5L463.41 183.5L466.9 183.5L470.38 183.5L473.87 183.5L477.35 184.5L480.84 184.5L484.32 184.5L487.8 184.5L491.29 184.5L494.77 184.5L498.26 183.5L501.74 184.5L505.23 184.5L508.71 184.5L512.2 184.5L515.68 184.5L519.16 184.5L522.65 186.0L526.13 186.0L529.62 186.0L533.1 186.0L536.59 187.5L540.07 187.5L543.55 186.0L547.04 187.5L550.52 187.5L554.01 187.5L557.49 189.0L560.98 189.0L564.46 189.0L567.94 189.0L571.43 189.0L574.91 189.0L578.4 189.0L581.88 189.0L585.37 189.0L588.85 189.0L592.33 190.5L595.82 190.0L599.3 190.0L602.79 190.0L606.27 190.0L609.76 190.0L613.24 190.0L616.72 190.5L620.21 190.5L623.69 190.5L627.18 190.5L630.66 190.5L634.15 190.5L637.63 190.5L641.11 190.5L644.6 190.5L648.08 190.5L651.57 190.5L655.05 190.5L658.54 190.5L662.02 190.5L665.51 190.5L668.99 190.0L672.47 190.5L675.96 190.5L679.44 190.5L682.93 185.0L686.41 179.0L689.9 179.0L693.38 177.5L696.86 179.0L700.35 177.5L703.83 177.5L707.32 82.5L710.8 169.5L714.29 20.5L717.77 53.0L721.25 151.5L724.74 150.0L728.22 146.5L731.71 143.5L735.19 141.5L738.68 141.5L742.16 143.5L745.64 141.5L749.13 143.5L752.61 143.5L756.1 145.0L759.58 146.5L763.07 146.5L766.55 148.5L770.03 148.5L773.52 146.5L777.0 146.5L780.49 146.5L783.97 146.5L787.46 146.5L790.94 145.0L794.43 143.5L797.91 143.5L801.39 143.5L804.88 143.5L808.36 143.5L811.85 143.5L815.33 145.0L818.82 146.5L822.3 146.5L825.78 148.5L829.27 148.5L832.75 148.5L836.24 146.5L839.72 123.5L843.21 113.5L846.69 115.0L850.17 120.0L853.66 123.5L857.14 125.0L860.63 126.5L864.11 130.0L867.6 130.0L871.08 131.5L874.56 133.5L878.05 133.5L881.53 133.5L885.02 133.5L888.5 133.5L891.99 133.5L895.47 133.5L898.95 133.5L902.44 131.5L905.92 130.0L909.41 126.5L912.89 126.5L916.38 111.0L919.86 119.5L923.34 130.0L926.83 131.5L930.31 131.5L933.8 131.5L937.28 133.5L940.77 133.5L944.25 133.5L947.74 133.5L951.22 135.0L954.7 136.5L958.19 138.5L961.67 140.0L965.16 140.0L968.64 140.0L972.13 140.0L975.61 114.0L979.09 128.0L982.58 143.5L986.06 143.5L989.55 143.5L993.03 145.0L996.52 143.5L1000.0 145.0" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linejoin="round"/>
+   </svg>
+   <div class="good" style="top:75%">Below this: Good</div>
+   <div class="note" style="left:71.429%;top:10.25%">Cooking<span>PM2.5 up to 118 µg/m³</span></div>
+   <div class="head" id="head"><i></i></div>
+   <input id="scrub" type="range" min="0" max="287" value="193" aria-label="Time of day">
+  </div>
+  <div class="ticks" aria-hidden="true"><span style="left:2.439%">15:00</span><span style="left:14.983%">18:00</span><span style="left:27.526%">21:00</span><span style="left:39.721%">00:00</span><span style="left:52.613%">03:00</span><span style="left:65.15700000000001%">06:00</span><span style="left:77.352%">09:00</span><span style="left:90.244%">12:00</span></div>
+ </div>
+</header>
+<main>
+ <section class="cause" id="features">
+  <div><h2>Find out what caused the spike</h2>
+   <p>The app marks every spike and suggests a cause: cooking, cleaning, sprays or an open window. Confirm it or pick something else, and it stays in your history.</p>
+   <p>Look at the last 6 hours, a week or any dates you choose.</p></div>
+  <img class="phone" src="img/charts.png" width="540" height="1200" alt="Charts tab with a 24-hour PM2.5 chart and two marked spikes">
+  <img class="phone" src="img/spikes.png" width="540" height="1200" alt="List of spikes with suspected causes and a Confirm button">
+ </section>
+ <section class="pair">
+  <div><h2>Control it from your phone</h2>
+   <p>Change the fan, humidifier, oscillation, night mode and sleep timer. Add a schedule, such as <strong>night mode from 23:00 until your alarm</strong>, and your earlier settings come back when it ends.</p>
+   <div class="crop"><img class="phone" src="img/state.png" width="540" height="1200" alt="State tab with purifier controls and a night schedule"></div></div>
+  <div><h2>Open the window at the right time</h2>
+   <p>Compare the air inside with the air outside. The app reads a 12-hour forecast, picks <strong>the best time to air your home</strong> and warns about smog, storms and strong wind.</p>
+   <div class="crop"><img class="phone" src="img/outside.png" width="540" height="1200" alt="Outside tab with a 12-hour forecast and the best time to air"></div></div>
+ </section>
+ <section class="ahead">
+  <div><h2>Know when to refill, replace and clean</h2>
+   <p>AirLog predicts the day for the water tank, the filter and the deep clean from how you use the purifier. Put it on your home screen, next to today’s air.</p></div>
+  <img src="img/widgets.png" width="2000" height="1100" alt="Four home screen widgets: right now, daily report, purifier state and good today">
+ </section>
+ <section class="report">
+  <div class="crop"><img class="phone" src="img/reports.png" width="540" height="1200" alt="Daily report: 88% of the day in the Good tier, with takeaways"></div>
+  <div><h2>See if your air is getting better</h2>
+   <p>Every day, week and month gets a report: how long the air was good, when it was worst, how fast it recovered and how that compares with last time.</p></div>
+ </section>
+ <section id="setup">
+  <h2>What you need</h2>
+  <p>AirLog reads the purifier over your home network, so one device has to stay on and collect the data.</p>
+  <ol class="steps">
+   <li><h3>Your purifier</h3><p>Dyson Purifier Humidify+Cool Formaldehyde (PH04), connected to your Wi-Fi.</p></li>
+   <li><h3>A device that stays on</h3><p>An old Android phone, a Raspberry Pi or a computer. It runs the collector and saves one reading a minute.</p></li>
+   <li><h3>Your phone</h3><p>Install the app and Tailscale, the private network it uses to reach the collector. The app guides you through the rest.</p></li>
+  </ol>
+  <div class="actions"><a class="btn" href="https://github.com/Macina222/noxo-airlog/releases/latest">Download for Android</a><a class="btn alt" href="https://github.com/Macina222/noxo-airlog/blob/main/docs/collector-setup.md">Read the setup guide</a></div>
+ </section>
+ <section class="privacy" id="privacy">
+  <div><h2>Your data stays home</h2>
+   <p>I don’t collect anything. There is no AirLog server: readings go from your collector straight to your phone, and stay on your own devices.</p>
+   <p>All the code is <a href="https://github.com/Macina222/noxo-airlog">on GitHub</a>, so you can check.</p></div>
+  <div>
+   <ul class="facts">
+    <li><h3>No account, analytics or ads</h3><p>You don’t sign up for AirLog, and the app doesn’t report how you use it.</p></li>
+    <li><h3>Your Dyson password is never saved</h3><p>Setup sends it only to Dyson, once, to get your purifier’s local key. After that the collector talks to the purifier only on your home network.</p></li>
+    <li><h3>Readings stay out of Google backup</h3><p>Only the app’s settings are backed up, and only end-to-end encrypted.</p></li>
+    <li><h3>Private connection</h3><p>Away from home, your phone reaches the collector through Tailscale, over an encrypted connection between your own devices.</p></li>
+   </ul>
+   <details><summary>What does use the internet</summary>
+    <ul>
+     <li><strong>Weather and outdoor air:</strong> Open-Meteo gets the approximate location of your home. In Poland, air readings also come from GIOŚ.</li>
+     <li><strong>Updates:</strong> the app asks GitHub for the newest version and its list of changes.</li>
+     <li><strong>Notifications, if you turn them on:</strong> they go through ntfy.sh under a random topic name. Anyone who knows the name can read them.</li>
+    </ul></details>
+  </div>
+ </section>
+ <section class="last">
+  <div><h2>No purifier yet?</h2><p>Tap <strong>Try the demo</strong> on the app’s first screen. Every tab works with two weeks of sample data.</p></div>
+  <div><h2>Have a different Dyson model?</h2><p>Support for more models starts with a short report from an owner. <a href="https://github.com/Macina222/noxo-airlog/issues/new?template=new_purifier.yml">Report your purifier</a></p></div>
+ </section>
+ <!-- ABOUT ME: replace every [text in brackets]. Photo: save it as img/me.jpg (square) and swap the <div class="photo"> for
+      <img class="photo" src="img/me.jpg" width="600" height="600" alt="Your name"> -->
+ <section class="about" id="about">
+  <div class="photo">[Your photo]</div>
+  <div><h2>About me</h2>
+   <p>[Who you are: your name, where you live, what you do.]</p>
+   <p>[Why you built AirLog: what you wanted to know about your air and what was missing.]</p>
+   <p><a href="https://github.com/Macina222">GitHub</a></p></div>
+ </section>
+</main>
+<footer><span>Noxo AirLog is open source under the MIT License.</span><span>Not affiliated with or endorsed by Dyson.</span></footer>
+<script>
+const D=[["Thu 14:31",0.72,10.0,10.0,2.9,0.3,0.012],["Thu 14:34",0.8,11.0,11.0,3.2,0.3,0.014],["Thu 14:39",0.88,11.0,11.0,3.5,0.3,0.017],["Thu 14:42",0.9,12.0,12.0,3.6,0.3,0.018],["Thu 14:47",0.9,10.0,10.0,3.6,0.3,0.019],["Thu 14:52",0.9,11.0,11.0,3.6,0.3,0.018],["Thu 14:57",0.82,11.0,11.0,3.3,0.3,0.02],["Thu 15:02",0.8,10.0,10.0,3.2,0.3,0.019],["Thu 15:08",0.53,15.0,16.0,2.1,0.2,0.025],["Thu 15:14",0.6,16.0,16.0,2.4,0.2,0.01],["Thu 15:21",0.53,19.0,20.0,1.4,0.2,0.011],["Thu 15:23",0.5,18.0,18.0,1.4,0.2,0.009],["Thu 15:29",0.53,19.0,20.0,1.6,0.2,0.007],["Thu 15:36",0.6,12.0,12.0,2.4,0.2,0.0],["Thu 15:37",0.6,12.0,12.0,2.4,0.2,0.001],["Thu 15:42",0.6,12.0,12.0,2.4,0.3,0.006],["Thu 15:47",0.6,11.0,11.0,2.4,0.3,0.009],["Thu 15:55",0.62,10.0,10.0,2.5,0.3,0.009],["Thu 16:01",0.65,10.0,10.0,2.6,0.3,0.009],["Thu 16:02",0.62,10.0,10.0,2.5,0.3,0.01],["Thu 16:07",0.6,10.0,10.0,2.4,0.3,0.011],["Thu 16:15",0.65,10.0,11.0,2.6,0.3,0.012],["Thu 16:20",0.68,10.0,10.0,2.7,0.3,0.014],["Thu 16:26",0.7,10.0,11.0,2.8,0.3,0.016],["Thu 16:31",0.9,11.0,11.0,3.6,0.3,0.018],["Thu 16:34",1.0,11.0,11.0,4.0,0.3,0.019],["Thu 16:37",0.97,11.0,11.0,3.9,0.3,0.021],["Thu 16:42",0.9,13.0,13.0,3.6,0.3,0.023],["Thu 16:47",0.88,13.0,13.0,3.5,0.3,0.024],["Thu 16:52",0.85,12.0,12.0,3.4,0.3,0.025],["Thu 16:57",0.82,11.0,11.0,3.3,0.3,0.024],["Thu 17:03",0.85,11.0,11.0,3.4,0.3,0.025],["Thu 17:07",0.85,11.0,11.0,3.4,0.3,0.028],["Thu 17:12",0.82,11.0,11.0,3.3,0.2,0.03],["Thu 17:17",0.82,11.0,11.0,3.3,0.2,0.033],["Thu 17:22",0.82,10.0,10.0,3.3,0.2,0.035],["Thu 17:30",1.07,10.0,10.0,4.2,0.2,0.035],["Thu 17:32",1.07,10.0,10.0,4.2,0.2,0.035],["Thu 17:37",1.03,9.0,9.0,4.1,0.2,0.035],["Thu 17:42",1.0,10.0,10.0,4.0,0.2,0.035],["Thu 17:47",1.0,9.0,9.0,4.0,0.2,0.035],["Thu 17:52",0.95,11.0,11.0,3.8,0.2,0.035],["Thu 17:57",0.93,11.0,11.0,3.7,0.2,0.034],["Thu 18:03",0.93,12.0,12.0,3.7,0.2,0.035],["Thu 18:07",0.88,12.0,12.0,3.5,0.2,0.036],["Thu 18:12",0.85,12.0,12.0,3.4,0.2,0.035],["Thu 18:17",0.82,12.0,12.0,3.3,0.2,0.035],["Thu 18:22",0.82,13.0,13.0,3.3,0.2,0.034],["Thu 18:29",0.8,13.0,13.0,3.2,0.2,0.032],["Thu 18:32",0.78,13.0,13.0,3.1,0.2,0.032],["Thu 18:37",0.72,13.0,13.0,2.9,0.2,0.032],["Thu 18:42",0.7,12.0,12.0,2.8,0.2,0.031],["Thu 18:47",0.68,12.0,12.0,2.7,0.2,0.031],["Thu 18:52",0.65,14.0,14.0,2.6,0.1,0.033],["Thu 18:57",0.57,13.0,13.0,2.3,0.1,0.033],["Thu 19:02",0.55,12.0,13.0,2.2,0.2,0.033],["Thu 19:07",0.47,13.0,13.0,1.9,0.2,0.032],["Thu 19:12",0.47,12.0,12.0,1.9,0.2,0.03],["Thu 19:17",0.4,13.0,13.0,1.6,0.2,0.028],["Thu 19:24",0.5,18.0,18.0,1.4,0.2,0.029],["Thu 19:29",0.42,15.0,15.0,1.4,0.2,0.026],["Thu 19:33",0.42,15.0,15.0,1.3,0.2,0.026],["Thu 19:37",0.36,13.0,13.0,1.2,0.2,0.025],["Thu 19:45",0.39,14.0,14.0,0.9,0.2,0.026],["Thu 19:47",0.39,14.0,14.0,0.9,0.2,0.025],["Thu 19:52",0.33,12.0,12.0,0.9,0.2,0.022],["Thu 19:58",0.33,12.0,12.0,0.8,0.3,0.021],["Thu 20:03",0.31,11.0,11.0,0.8,0.3,0.02],["Thu 20:08",0.31,11.0,11.0,0.8,0.3,0.02],["Thu 20:12",0.31,11.0,11.0,0.8,0.3,0.02],["Thu 20:17",0.28,10.0,10.0,0.8,0.3,0.02],["Thu 20:22",0.28,10.0,10.0,0.8,0.3,0.019],["Thu 20:27",0.28,10.0,10.0,0.8,0.3,0.02],["Thu 20:36",0.31,11.0,11.0,0.8,0.3,0.019],["Thu 20:40",0.31,11.0,11.0,0.8,0.3,0.02],["Thu 20:44",0.31,11.0,11.0,0.8,0.3,0.02],["Thu 20:50",0.31,11.0,11.0,0.8,0.3,0.02],["Thu 20:55",0.31,11.0,11.0,0.8,0.3,0.019],["Thu 20:58",0.28,10.0,10.0,0.8,0.3,0.019],["Thu 21:02",0.28,10.0,10.0,0.8,0.3,0.019],["Thu 21:07",0.31,11.0,11.0,0.8,0.3,0.019],["Thu 21:12",0.31,11.0,11.0,0.8,0.3,0.02],["Thu 21:20",0.44,16.0,16.0,0.4,0.3,0.03],["Thu 21:23",0.5,18.0,18.0,0.4,0.3,0.027],["Thu 21:27",0.5,18.0,18.0,0.4,0.3,0.024],["Thu 21:36",1.44,44.0,44.0,0.9,0.3,0.017],["Thu 21:38",1.89,52.0,52.0,0.9,0.3,0.017],["Thu 21:42",1.5,45.0,45.0,0.8,0.2,0.011],["Thu 21:48",1.33,42.0,43.0,0.6,0.2,0.007],["Thu 21:52",1.11,38.0,40.0,0.5,0.2,0.005],["Thu 21:57",0.94,34.0,34.0,0.5,0.2,0.0],["Thu 22:02",0.86,31.0,31.0,0.6,0.3,0.0],["Thu 22:07",0.81,29.0,30.0,0.8,0.3,0.0],["Thu 22:12",0.75,27.0,28.0,0.8,0.3,0.006],["Thu 22:17",0.64,23.0,24.0,0.9,0.4,0.003],["Thu 22:23",0.5,18.0,18.0,0.9,0.4,0.005],["Thu 22:27",0.47,17.0,17.0,0.9,0.4,0.01],["Thu 22:32",0.44,16.0,16.0,0.9,0.4,0.012],["Thu 22:37",0.42,15.0,15.0,0.9,0.4,0.013],["Thu 22:42",0.36,13.0,14.0,0.9,0.4,0.014],["Thu 22:47",0.39,14.0,14.0,0.9,0.4,0.014],["Thu 22:56",0.33,12.0,12.0,1.0,0.4,0.019],["Thu 22:59",0.33,12.0,12.0,0.9,0.4,0.019],["Thu 23:02",0.31,11.0,12.0,1.0,0.4,0.02],["Thu 23:08",0.31,11.0,11.0,0.9,0.4,0.022],["Thu 23:12",0.33,12.0,12.0,0.9,0.4,0.021],["Thu 23:17",0.31,11.0,11.0,0.9,0.4,0.023],["Thu 23:23",0.31,11.0,11.0,0.9,0.4,0.022],["Thu 23:28",0.31,11.0,11.0,0.9,0.4,0.021],["Thu 23:33",0.28,10.0,10.0,0.9,0.4,0.021],["Thu 23:38",0.28,10.0,10.0,0.9,0.4,0.02],["Thu 23:42",0.25,9.0,9.0,0.9,0.4,0.022],["Thu 23:51",0.28,10.0,11.0,0.8,0.4,0.02],["Thu 23:52",0.28,10.0,10.0,0.8,0.4,0.021],["Fri 00:01",0.28,10.0,10.0,0.8,0.4,0.021],["Fri 00:02",0.28,10.0,11.0,0.8,0.4,0.02],["Fri 00:11",0.28,10.0,10.0,0.8,0.4,0.019],["Fri 00:12",0.25,9.0,10.0,0.8,0.4,0.019],["Fri 00:20",0.28,10.0,10.0,0.8,0.3,0.02],["Fri 00:22",0.28,10.0,10.0,0.8,0.3,0.021],["Fri 00:27",0.28,10.0,10.0,0.8,0.3,0.019],["Fri 00:32",0.28,10.0,10.0,0.8,0.3,0.02],["Fri 00:37",0.25,9.0,10.0,0.8,0.3,0.019],["Fri 00:44",0.28,10.0,10.0,0.8,0.3,0.02],["Fri 00:48",0.25,9.0,9.0,0.8,0.3,0.02],["Fri 00:52",0.28,10.0,10.0,0.8,0.3,0.02],["Fri 00:57",0.28,10.0,11.0,0.8,0.3,0.021],["Fri 01:05",0.31,11.0,11.0,0.8,0.3,0.022],["Fri 01:07",0.28,10.0,10.0,0.8,0.3,0.022],["Fri 01:12",0.28,10.0,10.0,0.8,0.3,0.022],["Fri 01:17",0.28,10.0,10.0,0.8,0.3,0.022],["Fri 01:26",0.31,11.0,12.0,0.8,0.3,0.021],["Fri 01:31",0.33,12.0,13.0,0.8,0.3,0.022],["Fri 01:34",0.33,12.0,13.0,0.8,0.3,0.021],["Fri 01:37",0.33,12.0,13.0,0.8,0.3,0.021],["Fri 01:43",0.33,12.0,13.0,0.8,0.3,0.022],["Fri 01:48",0.33,12.0,13.0,0.7,0.3,0.022],["Fri 01:53",0.31,11.0,11.0,0.7,0.3,0.021],["Fri 01:57",0.31,11.0,11.0,0.7,0.3,0.02],["Fri 02:05",0.31,11.0,12.0,0.7,0.3,0.021],["Fri 02:10",0.31,11.0,11.0,0.7,0.3,0.021],["Fri 02:12",0.31,11.0,11.0,0.7,0.3,0.02],["Fri 02:17",0.31,11.0,11.0,0.7,0.3,0.02],["Fri 02:23",0.33,12.0,12.0,0.6,0.3,0.019],["Fri 02:27",0.31,11.0,11.0,0.7,0.3,0.019],["Fri 02:32",0.31,11.0,11.0,0.7,0.3,0.02],["Fri 02:39",0.31,11.0,11.0,0.7,0.3,0.019],["Fri 02:42",0.31,11.0,11.0,0.7,0.3,0.02],["Fri 02:48",0.31,11.0,11.0,0.6,0.3,0.02],["Fri 02:54",0.31,11.0,11.0,0.6,0.3,0.02],["Fri 02:57",0.28,10.0,10.0,0.6,0.3,0.02],["Fri 03:05",0.28,10.0,10.0,0.6,0.3,0.021],["Fri 03:08",0.28,10.0,10.0,0.6,0.3,0.021],["Fri 03:13",0.28,10.0,10.0,0.6,0.3,0.02],["Fri 03:18",0.25,9.0,9.0,0.6,0.3,0.02],["Fri 03:22",0.25,9.0,9.0,0.6,0.3,0.02],["Fri 03:27",0.28,10.0,10.0,0.6,0.3,0.02],["Fri 03:32",0.25,9.0,9.0,0.6,0.3,0.02],["Fri 03:37",0.25,9.0,9.0,0.6,0.3,0.02],["Fri 03:46",0.25,9.0,9.0,0.6,0.3,0.02],["Fri 03:47",0.22,8.0,8.0,0.5,0.3,0.02],["Fri 03:54",0.22,8.0,8.0,0.5,0.3,0.019],["Fri 03:57",0.22,8.0,8.0,0.5,0.3,0.019],["Fri 04:03",0.22,8.0,8.0,0.5,0.3,0.019],["Fri 04:10",0.22,8.0,8.0,0.5,0.3,0.02],["Fri 04:12",0.22,8.0,8.0,0.5,0.3,0.019],["Fri 04:17",0.22,8.0,8.0,0.5,0.3,0.02],["Fri 04:24",0.22,8.0,8.0,0.5,0.3,0.019],["Fri 04:27",0.22,8.0,8.0,0.5,0.3,0.019],["Fri 04:32",0.22,8.0,8.0,0.5,0.3,0.02],["Fri 04:37",0.19,7.0,7.0,0.5,0.3,0.019],["Fri 04:42",0.2,7.0,7.0,0.5,0.3,0.02],["Fri 04:47",0.2,6.0,6.0,0.5,0.3,0.02],["Fri 04:52",0.2,7.0,7.0,0.5,0.3,0.02],["Fri 04:57",0.2,7.0,7.0,0.5,0.3,0.02],["Fri 05:03",0.2,7.0,7.0,0.5,0.3,0.02],["Fri 05:07",0.2,7.0,7.0,0.5,0.3,0.02],["Fri 05:13",0.19,7.0,7.0,0.5,0.3,0.019],["Fri 05:18",0.19,7.0,7.0,0.5,0.3,0.019],["Fri 05:24",0.19,7.0,7.0,0.5,0.3,0.019],["Fri 05:31",0.19,7.0,7.0,0.5,0.3,0.019],["Fri 05:35",0.19,7.0,7.0,0.5,0.3,0.019],["Fri 05:38",0.19,7.0,7.0,0.5,0.3,0.019],["Fri 05:42",0.19,6.0,6.0,0.5,0.3,0.019],["Fri 05:47",0.19,6.0,6.0,0.5,0.3,0.019],["Fri 05:52",0.19,6.0,6.0,0.5,0.3,0.019],["Fri 05:58",0.19,7.0,7.0,0.5,0.3,0.019],["Fri 06:02",0.19,6.0,6.0,0.5,0.3,0.019],["Fri 06:07",0.19,6.0,6.0,0.5,0.2,0.019],["Fri 06:12",0.19,6.0,6.0,0.5,0.2,0.019],["Fri 06:17",0.19,7.0,7.0,0.5,0.2,0.019],["Fri 06:22",0.19,6.0,6.0,0.5,0.2,0.019],["Fri 06:27",0.2,6.0,6.0,0.5,0.2,0.02],["Fri 06:32",0.19,6.0,6.0,0.5,0.2,0.019],["Fri 06:37",0.19,5.0,5.0,0.5,0.2,0.019],["Fri 06:46",0.19,7.0,7.0,0.7,0.2,0.017],["Fri 06:51",0.3,9.0,9.0,1.2,0.2,0.019],["Fri 06:56",0.42,9.0,9.0,1.7,0.2,0.02],["Fri 06:57",0.42,9.0,9.0,1.7,0.2,0.02],["Fri 07:02",0.45,9.0,9.0,1.8,0.2,0.018],["Fri 07:07",0.42,8.0,8.0,1.7,0.2,0.019],["Fri 07:14",0.45,8.0,8.0,1.8,0.2,0.018],["Fri 07:17",0.45,8.0,8.0,1.8,0.2,0.018],["Fri 07:23",2.35,60.0,60.0,1.8,0.2,0.018],["Fri 07:27",0.61,22.0,22.0,2.2,0.2,0.02],["Fri 07:35",3.59,118.0,126.0,2.3,0.3,0.016],["Fri 07:37",2.94,70.0,74.0,2.6,0.3,0.015],["Fri 07:42",0.97,35.0,36.0,2.8,0.3,0.018],["Fri 07:51",1.0,18.0,19.0,4.0,0.3,0.013],["Fri 07:55",1.07,16.0,16.0,4.2,0.3,0.014],["Fri 08:01",1.13,14.0,14.0,4.4,0.2,0.015],["Fri 08:05",1.17,14.0,14.0,4.5,0.2,0.013],["Fri 08:07",1.17,13.0,13.0,4.5,0.2,0.014],["Fri 08:12",1.13,11.0,11.0,4.4,0.2,0.013],["Fri 08:18",1.17,11.0,11.0,4.5,0.2,0.013],["Fri 08:22",1.13,11.0,11.0,4.4,0.2,0.014],["Fri 08:27",1.13,11.0,11.0,4.4,0.2,0.013],["Fri 08:32",1.1,9.0,9.0,4.3,0.2,0.014],["Fri 08:37",1.07,9.0,9.0,4.2,0.2,0.013],["Fri 08:42",1.07,8.0,8.0,4.2,0.2,0.014],["Fri 08:47",1.03,8.0,8.0,4.1,0.2,0.015],["Fri 08:52",1.03,8.0,8.0,4.1,0.2,0.015],["Fri 09:01",1.07,7.0,7.0,4.2,0.2,0.015],["Fri 09:04",1.07,6.0,6.0,4.2,0.2,0.015],["Fri 09:07",1.07,8.0,8.0,4.2,0.2,0.014],["Fri 09:12",1.07,7.0,7.0,4.2,0.2,0.014],["Fri 09:17",1.07,7.0,7.0,4.2,0.2,0.016],["Fri 09:23",1.1,8.0,8.0,4.3,0.2,0.016],["Fri 09:29",1.13,8.0,8.0,4.4,0.2,0.018],["Fri 09:32",1.13,8.0,8.0,4.4,0.2,0.018],["Fri 09:37",1.13,7.0,8.0,4.4,0.2,0.019],["Fri 09:42",1.13,9.0,9.0,4.4,0.2,0.02],["Fri 09:47",1.13,9.0,9.0,4.4,0.2,0.02],["Fri 09:52",1.13,8.0,9.0,4.4,0.2,0.02],["Fri 09:57",1.1,9.0,9.0,4.3,0.2,0.02],["Fri 10:02",1.07,12.0,12.0,4.2,0.2,0.021],["Fri 10:07",1.07,15.0,15.0,4.2,0.2,0.021],["Fri 10:12",1.03,16.0,16.0,4.1,0.2,0.021],["Fri 10:17",1.03,20.0,20.0,4.1,0.2,0.021],["Fri 10:22",1.03,18.0,18.0,4.1,0.2,0.021],["Fri 10:27",1.07,22.0,22.0,4.2,0.2,0.02],["Fri 10:36",1.53,21.0,21.0,5.6,0.2,0.02],["Fri 10:39",1.73,23.0,23.0,6.2,0.2,0.019],["Fri 10:42",1.7,23.0,23.0,6.1,0.2,0.019],["Fri 10:47",1.6,21.0,21.0,5.8,0.2,0.018],["Fri 10:52",1.53,21.0,21.0,5.6,0.2,0.014],["Fri 10:57",1.5,18.0,18.0,5.5,0.2,0.013],["Fri 11:02",1.47,16.0,16.0,5.4,0.2,0.013],["Fri 11:07",1.4,16.0,16.0,5.2,0.2,0.013],["Fri 11:12",1.4,13.0,13.0,5.2,0.2,0.012],["Fri 11:17",1.37,13.0,13.0,5.1,0.2,0.014],["Fri 11:22",1.33,15.0,15.0,5.0,0.2,0.014],["Fri 11:27",1.33,19.0,19.0,5.0,0.2,0.015],["Fri 11:32",1.33,20.0,20.0,5.0,0.2,0.014],["Fri 11:37",1.33,20.0,20.0,5.0,0.2,0.015],["Fri 11:42",1.33,18.0,18.0,5.0,0.2,0.012],["Fri 11:47",1.33,18.0,18.0,5.0,0.2,0.014],["Fri 11:52",1.33,20.0,20.0,5.0,0.2,0.014],["Fri 11:57",1.33,19.0,19.0,5.0,0.2,0.016],["Fri 12:04",1.37,18.0,18.0,5.1,0.2,0.019],["Fri 12:11",1.4,20.0,20.0,5.2,0.2,0.02],["Fri 12:15",1.47,37.0,37.0,5.4,0.2,0.023],["Fri 12:17",1.47,37.0,37.0,5.4,0.2,0.025],["Fri 12:25",1.78,50.0,50.0,5.3,0.2,0.027],["Fri 12:27",1.61,47.0,47.0,5.2,0.1,0.026],["Fri 12:32",1.4,24.0,24.0,5.2,0.2,0.015],["Fri 12:37",1.37,27.0,27.0,5.1,0.2,0.014],["Fri 12:42",1.37,28.0,28.0,5.1,0.2,0.015],["Fri 12:48",1.37,29.0,29.0,5.1,0.2,0.019],["Fri 12:52",1.33,25.0,25.0,5.0,0.2,0.015],["Fri 12:57",1.33,26.0,26.0,5.0,0.2,0.02],["Fri 13:02",1.33,25.0,25.0,5.0,0.2,0.021],["Fri 13:09",1.33,23.0,23.0,5.0,0.2,0.017],["Fri 13:12",1.3,22.0,22.0,4.9,0.2,0.021],["Fri 13:17",1.27,20.0,20.0,4.8,0.2,0.021],["Fri 13:22",1.23,19.0,20.0,4.7,0.2,0.018],["Fri 13:27",1.2,16.0,16.0,4.6,0.2,0.018],["Fri 13:32",1.2,16.0,16.0,4.6,0.2,0.017],["Fri 13:37",1.2,17.0,17.0,4.6,0.2,0.018],["Fri 13:42",1.2,15.0,15.0,4.6,0.2,0.019],["Fri 13:49",1.72,49.0,49.0,4.5,0.2,0.018],["Fri 13:52",1.44,44.0,44.0,4.4,0.3,0.019],["Fri 13:57",1.13,34.0,34.0,4.4,0.4,0.017],["Fri 14:02",1.13,25.0,25.0,4.4,0.5,0.02],["Fri 14:07",1.13,20.0,20.0,4.4,0.6,0.02],["Fri 14:12",1.1,21.0,21.0,4.3,0.7,0.02],["Fri 14:18",1.13,24.0,24.0,4.4,0.6,0.02],["Fri 14:22",1.1,22.0,22.0,4.3,0.6,0.02]],T=[["Good","#22C55E",138],["Moderate","#EAB308",92],["Bad","#F97316",72],["Very bad","#DC2626",50]],
+ $=i=>document.getElementById(i),hero=$("hero"),s=$("scrub");
+function show(){
+ const i=+s.value,p=D[i],t=T[Math.min(3,Math.floor(p[1]))];
+ hero.style.setProperty("--tier",t[1]);hero.toggleAttribute("data-dark",t[0]=="Very bad");
+ $("when").textContent=p[0];$("tier").textContent=t[0];$("tier").style.fontStretch=t[2]+"%";
+ $("values").innerHTML=["PM2.5","PM10","VOC","NO₂","HCHO"].map((n,k)=>`<li>${n} <b>${p[k+2]??"–"}</b></li>`).join("");
+ $("head").style.left=i/(D.length-1)*100+"%";$("head").firstElementChild.style.top=`calc(${100-p[1]*25}% + ${14*p[1]/4}px)`;
+ s.setAttribute("aria-valuetext",`${p[0]}, ${t[0]}`);
+}
+s.addEventListener("input",show);show();
+// Pointing is enough on a computer; touch drags the slider itself.
+$("plot").addEventListener("pointermove",e=>{if(e.pointerType!="mouse")return;s.value=Math.round(e.clientX/innerWidth*(D.length-1));show()});
+</script>
+</body>
+</html>
