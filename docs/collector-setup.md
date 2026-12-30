@@ -167,8 +167,10 @@ notification follows. (`setup.py` also offers this at the end of the first setup
 
 Notifications go through the public ntfy.sh server under your random topic name — only someone who knows the
 name can read them. Their text includes readings such as "PM2.5 41 µg/m³". Weather alerts (storm, gusts, rain, smog,
-good time to air) need your home's latitude and longitude, which `setup.py --notify` asks for. Quiet hours
-and the location can be changed in `~/notify_config.json`. The limits for PM2.5, VOC and HCHO are the ones from
+good time to air) need your home's latitude and longitude, which `setup.py --notify` asks for; it can be
+changed in `~/notify_config.json`. Which notifications you get and the quiet hours are in **Settings → Notifications** on a
+[paired phone](#control-from-the-app), the same for all phones; `notify_config.json` counts for them only until the first
+change there. "New phone paired" is always on. The limits for PM2.5, VOC and HCHO are the ones from
 **Settings → Alert thresholds** on a [paired phone](#control-from-the-app); limits in `notify_config.json` count only until a paired
 phone has sent its own.
 
