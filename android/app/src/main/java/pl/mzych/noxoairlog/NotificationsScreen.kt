@@ -1,5 +1,6 @@
 package pl.mzych.noxoairlog
 
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -42,6 +43,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import pl.mzych.noxoairlog.data.AppSettings
@@ -112,13 +114,15 @@ fun NotificationsScreen(model: ControlModel, onBack: () -> Unit, modifier: Modif
                 (if (online) model.notificationsError else model.problem?.let(::controlMessage))?.let { Problem(it) }
 
                 SettingsCard(Icons.Rounded.Bedtime, "Quiet hours") {
-                    SwitchRow("Quiet hours", null, settings.quiet, { on -> model.changeNotifications { it.copy(quiet = on) } }, online)
-                    if (settings.quiet) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        HourButton("From", settings.from, settings.to, online) { h -> model.changeNotifications { it.copy(from = h) } }
-                        HourButton("To", settings.to, settings.from, online) { h -> model.changeNotifications { it.copy(to = h) } }
+                    SwitchRow("Hold notifications", null, settings.quiet, { on -> model.changeNotifications { it.copy(quiet = on) } }, online)
+                    if (settings.quiet) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            HourButton("From", settings.from, settings.to, online) { h -> model.changeNotifications { it.copy(from = h) } }
+                            HourButton("To", settings.to, settings.from, online) { h -> model.changeNotifications { it.copy(to = h) } }
+                        }
+                        // QUIET_BYPASS in collector/notify.py
+                        Note("Water tank, storm, collector power and new phone alerts still come through.")
                     }
-                    // QUIET_BYPASS in collector/notify.py
-                    Note("Water tank, storm, collector power and new phone alerts still come through.")
                 }
 
                 PushGroup.entries.forEach { group ->
@@ -158,8 +162,11 @@ private fun HourButton(name: String, hour: Int, other: Int, enabled: Boolean, on
     var open by remember { mutableStateOf(false) }
     Box {
         OutlinedButton(onClick = { open = true }, enabled = enabled) { Text("$name $hour:00") }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            (0..23).filter { it != other }.forEach { h ->
+        val hours = (0..23).filter { it != other }
+        // Opens at the chosen hour, with two before it. 48 dp = the height of one item.
+        val top = with(LocalDensity.current) { (48.dp * (hours.indexOf(hour) - 2).coerceAtLeast(0)).roundToPx() }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }, scrollState = remember(open, top) { ScrollState(top) }) {
+            hours.forEach { h ->
                 DropdownMenuItem(text = { Text("$h:00") }, onClick = { open = false; if (h != hour) onPick(h) })
             }
         }

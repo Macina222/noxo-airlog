@@ -79,7 +79,7 @@ import kotlin.math.roundToInt
 
 /** For the open schedule in StateScreen. */
 internal val DRAFT = Saver<Schedule?, String>(
-    save = { it?.toJson(0.0, 0.0)?.toString().orEmpty() },
+    save = { it?.toJson(0.0, 0.0)?.putOpt("alarm_phone", it.alarmPhone)?.toString().orEmpty() },
     restore = { if (it.isEmpty()) null else parseSchedule(JSONObject(it)) },
 )
 
@@ -170,7 +170,7 @@ internal fun ScheduleSheet(s: Schedule, model: ControlModel, onChange: (Schedule
                 onChange(s.copy(end = when (it) { "Sunrise" -> SUNRISE; "Alarm" -> ALARM; else -> s.fallback }))
             }
             if (s.end == ALARM) {
-                About("With this phone's first alarm in the 12 hours after the start. If there is none, it ends at:")
+                About("With the first alarm on ${s.alarmPhone ?: "this phone"} in the 12 hours after the start. If there is none, it ends at:")
                 TimeButton("End without an alarm", s.fallback) { onChange(s.copy(fallback = it)) }
             } else if (s.end != SUNRISE) TimeButton("End", s.end) { onChange(s.copy(end = it, fallback = it)) }
             if (s.start == SUNSET || s.end == SUNRISE) {

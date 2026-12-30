@@ -83,6 +83,7 @@ GIOS_API = "https://api.gios.gov.pl/pjp-api/v1/rest"
 GIOS_TZ = timezone(timedelta(hours=1))  # GIOŚ timestamps are CET all year (no DST)
 GIOS_MAX_AGE_H = 6
 _fc_cache: dict = {"at": 0.0, "key": None, "data": None}
+_told_hours: set[str] = set()   # wrong quiet hours already in the log: the config is read every 2 minutes
 
 POLLUTANTS = {
     # rule key: (row field, label, unit, decimals)
@@ -122,9 +123,15 @@ def load_config() -> dict:
         if not isinstance(cfg[k], dict):
             cfg[k] = dict(DEFAULT_CONFIG[k])
     cfg["thresholds"].update(load_limits())   # set in the app, so they win over the file
+    app = load_notifications()
     if not valid_hours(cfg["quiet_hours"]):
-        cfg["quiet_hours"] = DEFAULT_CONFIG["quiet_hours"]
-    if app := load_notifications():
+        wrong, default = json.dumps(cfg["quiet_hours"]), DEFAULT_CONFIG["quiet_hours"]
+        if not app and wrong not in _told_hours:
+            _told_hours.add(wrong)
+            print(f"{CONFIG_FILE}: quiet_hours {wrong} must be two full hours from 0 to 23, "
+                  f"so {default[0]}:00-{default[1]}:00 counts", flush=True)
+        cfg["quiet_hours"] = default
+    if app:
         cfg["quiet_hours"] = app["quiet_hours"] if app["quiet"] else [0, 0]
         cfg["enabled"].update(app["enabled"])
     cfg["enabled"]["new_phone"] = True   # the app says "Always on"

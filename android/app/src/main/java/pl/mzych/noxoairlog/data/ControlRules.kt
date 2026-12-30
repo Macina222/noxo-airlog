@@ -142,7 +142,7 @@ fun limitsStep(mine: Map<String, Double>, agreed: Map<String, Double>?, shared: 
 }
 
 /**
- * The sensor above its limit in every one of the last 3 points (6 min), the worst one when there are more. Null when the
+ * The sensor above its limit in every one of the last 3 points (10–15 min), the worst one when there are more. Null when the
  * reading is old: the air may be fine by now.
  */
 fun ongoingSpike(data: NowData?, history: History, thresholds: Map<String, Double>): Pollutant? {

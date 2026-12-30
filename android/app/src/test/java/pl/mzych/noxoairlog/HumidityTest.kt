@@ -5,6 +5,7 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 import pl.mzych.noxoairlog.data.AppSettings
 import pl.mzych.noxoairlog.data.ForecastHour
+import pl.mzych.noxoairlog.data.comfortStatus
 import pl.mzych.noxoairlog.data.dayTemperature
 import java.time.LocalDateTime
 
@@ -22,6 +23,15 @@ class HumidityTest {
             val r = AppSettings.optimalHumidity(20.7, outside)
             assertEquals(true, r.start <= r.endInclusive && r.start >= AppSettings.humBand.start)
         }
+    }
+
+    @Test fun theStatusFitsTheNumbersOnTheScreen() {
+        fun humidity(v: Double) = comfortStatus(v, 37.03..51.8, decimals = 0).first
+        assertEquals("52 % of 37–52 %", "Optimal", humidity(52.0))
+        assertEquals("37 % of 37–52 %", "Optimal", humidity(37.0))
+        assertEquals(listOf("Below comfort", "Above comfort"), listOf(humidity(36.0), humidity(53.0)))
+        fun temperature(v: Double) = comfortStatus(v, 19.0..24.0, decimals = 1).first
+        assertEquals(listOf("Optimal", "Above comfort"), listOf(temperature(24.04), temperature(24.06)))
     }
 
     @Test fun theDayIsTheNext24Hours() {

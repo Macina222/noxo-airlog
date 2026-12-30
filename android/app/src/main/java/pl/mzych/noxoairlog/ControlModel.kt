@@ -273,7 +273,7 @@ class ControlModel(val control: PurifierControl, private val scope: CoroutineSco
     }
 
     companion object {
-        /** Not in the model: rotating the phone makes a new one. */
+        /** Not in the model: a new activity, e.g. after a change of the text size, makes a new one. */
         private var later by mutableStateOf(false)
 
         internal fun forgetLater() { later = false }

@@ -10,6 +10,7 @@ import pl.mzych.noxoairlog.data.NowData
 import pl.mzych.noxoairlog.data.TakeawayKind
 import pl.mzych.noxoairlog.data.TakeawayLine
 import pl.mzych.noxoairlog.data.WarningKind
+import pl.mzych.noxoairlog.data.comfortStatus
 import pl.mzych.noxoairlog.data.dayTakeaways
 import pl.mzych.noxoairlog.data.fmtValue
 import pl.mzych.noxoairlog.data.quickLook
@@ -137,8 +138,8 @@ fun buildSnapshot(
             WidgetSensor(p.key, p.label.substringBefore(" ("), p.value?.let { fmtValue(p.key, it) } ?: "—", p.unit,
                 if (p.value == null) "No data" else p.tier, if (p.value == null) GREY else p.color, history[p.key].orEmpty())
         } + listOf(
-            climate("temp_c", "Temp", now.temperatureC, "%.1f", "°C", tempComfort, history),
-            climate("humidity_pct", "Humidity", now.humidityPct, "%.0f", "%", humidityComfort, history),
+            climate("temp_c", "Temp", now.temperatureC, 1, "°C", tempComfort, history),
+            climate("humidity_pct", "Humidity", now.humidityPct, 0, "%", humidityComfort, history),
         ),
         upkeep = maintenance?.let { m ->
             val alerts = quickLook(now, m).filter { it.hard }.associate { it.kind to it.text.substringBefore(" — ") }
@@ -160,13 +161,8 @@ private fun MaintenanceInfo.line(kind: WarningKind, amount: String?, alerts: Map
 
 /** Same colours and words as the climate cards on Now. */
 private fun climate(
-    key: String, label: String, value: Double?, format: String, unit: String, comfort: ClosedFloatingPointRange<Double>, history: History,
+    key: String, label: String, value: Double?, decimals: Int, unit: String, comfort: ClosedFloatingPointRange<Double>, history: History,
 ): WidgetSensor {
-    val (status, color) = when {
-        value == null -> "No data" to GREY
-        value < comfort.start -> "Below comfort" to "#38BDF8"
-        value > comfort.endInclusive -> "Above comfort" to "#F59E0B"
-        else -> "Optimal" to "#22C55E"
-    }
-    return WidgetSensor(key, label, value?.let { format.format(it) } ?: "—", unit, status, color, history[key].orEmpty())
+    val (status, color) = value?.let { comfortStatus(it, comfort, decimals) } ?: ("No data" to GREY)
+    return WidgetSensor(key, label, value?.let { "%.${decimals}f".format(it) } ?: "—", unit, status, color, history[key].orEmpty())
 }

@@ -56,18 +56,18 @@ private fun Context.tellTailscale(action: String) = sendBroadcast(Intent("com.ta
 private val Context.connectivity get() = getSystemService(ConnectivityManager::class.java)
 private val ConnectivityManager.vpnOn get() = getNetworkCapabilities(activeNetwork)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true
 
-/** Calls [onConnected] when a VPN comes up, so the data doesn't wait for the next refresh. */
+/** Calls [onConnected] when Wi-Fi, mobile data or a VPN comes up, so the data doesn't wait for the next refresh. */
 @Composable
-fun WhenVpnConnects(onConnected: () -> Unit) {
+fun WhenNetworkConnects(onConnected: () -> Unit) {
     val connectivity = LocalContext.current.connectivity
     DisposableEffect(Unit) {
-        var reported = connectivity.vpnOn   // Android reports the one that is already on too
+        @Suppress("DEPRECATION") val before = connectivity.allNetworks.toSet()   // Android reports these too
         val callback = object : ConnectivityManager.NetworkCallback() {
-            override fun onAvailable(network: Network) { if (reported) reported = false else onConnected() }
+            override fun onAvailable(network: Network) { if (network !in before) onConnected() }
         }
-        val vpn = NetworkRequest.Builder().addTransportType(NetworkCapabilities.TRANSPORT_VPN)
-            .removeCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN).build()
-        connectivity.registerNetworkCallback(vpn, callback, Handler(Looper.getMainLooper()))
+        // Not the default network: with Tailscale on that stays the VPN when Wi-Fi goes and comes back.
+        val all = NetworkRequest.Builder().removeCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN).build()
+        connectivity.registerNetworkCallback(all, callback, Handler(Looper.getMainLooper()))
         onDispose { connectivity.unregisterNetworkCallback(callback) }
     }
 }

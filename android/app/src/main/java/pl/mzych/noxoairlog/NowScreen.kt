@@ -16,7 +16,10 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.foundation.layout.RowScope
@@ -108,6 +111,7 @@ import pl.mzych.noxoairlog.data.NowData
 import pl.mzych.noxoairlog.data.Pollutant
 import pl.mzych.noxoairlog.data.NowCache
 import pl.mzych.noxoairlog.data.POLLUTANT_LABELS
+import pl.mzych.noxoairlog.data.comfortStatus
 import pl.mzych.noxoairlog.data.connectionMessage
 import pl.mzych.noxoairlog.data.fetchHistoryJson
 import pl.mzych.noxoairlog.data.fetchNowJson
@@ -272,7 +276,7 @@ fun rememberNowModel(): NowModel {
     val context = LocalContext.current.applicationContext
     val model = remember { NowModel(context) }
     LaunchedEffect(model.retryCount, AppSettings.thresholds) { model.refreshForever() }
-    WhenVpnConnects(model::retry)
+    WhenNetworkConnects(model::retry)
     return model
 }
 
@@ -281,9 +285,7 @@ private const val REFRESH_MS = 30_000L
 private const val RECOMPUTE_MS = 10 * 60_000L
 private const val HISTORY_HOURS = 6
 
-private val GOOD = Color(0xFF22C55E)
 private val WARN = Color(0xFFF59E0B)
-private val COLD = Color(0xFF38BDF8)
 
 /** Stand-ins shown while the first /api/now is on its way, so the layout is already there. */
 private val PLACEHOLDER_POLLUTANTS = POLLUTANT_LABELS.map { (key, label) ->
@@ -363,7 +365,7 @@ private fun NowContent(
         ComfortPill(
             icon = Icons.Rounded.Thermostat,
             title = "Temperature",
-            valueText = data?.temperatureC?.let { "%.1f".format(it) } ?: "—",
+            decimals = 1,
             unit = "°C",
             value = data?.temperatureC,
             comfort = AppSettings.tempComfort,
@@ -377,7 +379,7 @@ private fun NowContent(
         ComfortPill(
             icon = Icons.Rounded.WaterDrop,
             title = "Humidity",
-            valueText = data?.humidityPct?.let { "%.0f".format(it) } ?: "—",
+            decimals = 0,
             unit = "%",
             value = data?.humidityPct,
             comfort = humComfort,
@@ -477,14 +479,16 @@ private fun AirQualityCard(data: NowData?, severity: List<Double?>, expanded: Bo
                         ShimmerBox(Modifier.width(120.dp).height(18.dp))
                     } else {
                         Text(data.aqiTier, style = MaterialTheme.typography.displayMedium, fontWeight = FontWeight.Bold)
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {   // with large text the name goes below
                             Text("Dominant:", style = MaterialTheme.typography.bodyLarge)
-                            Icon(
-                                pollutantIcon(data.dominantKey),
-                                contentDescription = null,
-                                modifier = Modifier.padding(start = 6.dp, end = 4.dp).size(20.dp),
-                            )
-                            Text(data.dominantLabel, style = MaterialTheme.typography.bodyLarge)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    pollutantIcon(data.dominantKey),
+                                    contentDescription = null,
+                                    modifier = Modifier.padding(end = 4.dp).size(20.dp),
+                                )
+                                Text(data.dominantLabel, style = MaterialTheme.typography.bodyLarge)
+                            }
                         }
                     }
                 }
@@ -559,13 +563,12 @@ private fun PollutantPill(p: Pollutant, values: List<Double?>, loading: Boolean,
     } else "no history"
 
     Pill(expanded = expanded, onClick = onToggle, details = { PollutantDetails(p, values) }) {
-        Column(Modifier.width(labelWidth())) {
+        LabelAndChart(label = {
             IconLabel(pollutantIcon(p.key), p.label, color)
             ValueLine(valueText, p.unit, loading)
             if (loading) ShimmerBox(Modifier.padding(top = 4.dp).width(56.dp).height(12.dp))
             else Text(p.tier, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        Column(Modifier.weight(1f).padding(start = 12.dp)) {
+        }) {
             if (loading) {
                 ShimmerBox(Modifier.fillMaxWidth().height(52.dp), RoundedCornerShape(12.dp))
             } else {
@@ -587,16 +590,30 @@ private fun PollutantPill(p: Pollutant, values: List<Double?>, loading: Boolean,
     }
 }
 
-/** The label side of a pill: wider with large text, so that "Temperature" stays in one piece. */
+/**
+ * The two sides of a pill. The label is wider with large text, so that "Temperature" stays in one piece; when that leaves too
+ * little for the numbers under the chart, the chart goes below.
+ */
 @Composable
-private fun labelWidth() = 132.dp * LocalDensity.current.fontScale.coerceIn(1f, 1.6f)
+private fun RowScope.LabelAndChart(label: @Composable ColumnScope.() -> Unit, chart: @Composable ColumnScope.() -> Unit) =
+    BoxWithConstraints(Modifier.weight(1f)) {
+        val fontScale = LocalDensity.current.fontScale
+        val labelWidth = 132.dp * fontScale.coerceIn(1f, 1.6f)
+        if (maxWidth - labelWidth - 12.dp < 64.dp * fontScale) Column {
+            label()
+            Column(Modifier.padding(top = 8.dp), content = chart)
+        } else Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.width(labelWidth), content = label)
+            Column(Modifier.weight(1f).padding(start = 12.dp), content = chart)
+        }
+    }
 
 /** Full-width pill: DATA | COMFORT BAR (temperature, humidity). */
 @Composable
 private fun ComfortPill(
     icon: ImageVector,
     title: String,
-    valueText: String,
+    decimals: Int,
     unit: String,
     value: Double?,
     comfort: ClosedFloatingPointRange<Double>,
@@ -607,21 +624,15 @@ private fun ComfortPill(
     onToggle: () -> Unit = {},
     details: @Composable () -> Unit = {},
 ) {
-    val (status, color) = when {
-        loading -> "" to MaterialTheme.colorScheme.outline
-        value == null -> "—" to MaterialTheme.colorScheme.outline
-        value < comfort.start -> "Below comfort" to COLD
-        value > comfort.endInclusive -> "Above comfort" to WARN
-        else -> "Optimal" to GOOD
-    }
+    val (status, color) = if (loading || value == null) (if (loading) "" else "—") to MaterialTheme.colorScheme.outline
+        else comfortStatus(value, comfort, decimals).let { (word, hex) -> word to hexColor(hex) }
     Pill(expanded = expanded, onClick = onToggle, details = details) {
-        Column(Modifier.width(labelWidth())) {
+        LabelAndChart(label = {
             IconLabel(icon, title, color)
-            ValueLine(valueText, unit, loading)
+            ValueLine(value?.let { "%.${decimals}f".format(it) } ?: "—", unit, loading)
             if (loading) ShimmerBox(Modifier.padding(top = 4.dp).width(56.dp).height(12.dp))
             else Text(status, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        Column(Modifier.weight(1f).padding(start = 12.dp)) {
+        }) {
             ComfortBar(value = value, comfort = comfort, scale = scale, markerColor = color)
             Text(
                 comfortText,

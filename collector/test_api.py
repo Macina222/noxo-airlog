@@ -451,6 +451,17 @@ class ConfigTest(unittest.TestCase):
             self.files(wrong)
             self.assertEqual(notify.app_settings(), default, wrong)
 
+    def test_wrong_quiet_hours_are_told_once(self):
+        out, told = io.StringIO(), set()
+        for hours in ("[22, 24]", "[22, 24]", '["22", "8"]'):
+            self.files('{"quiet_hours": %s}' % hours)
+            with mock.patch.object(notify, "_told_hours", told), contextlib.redirect_stdout(out):
+                notify.load_config()
+        lines = out.getvalue().splitlines()
+        self.assertEqual(len(lines), 2, lines)
+        self.assertIn("[22, 24]", lines[0])
+        self.assertIn("23:00-7:00", lines[0])
+
     def test_typo_in_config_names_the_file_and_line(self):
         with tempfile.TemporaryDirectory() as d:
             path = Path(d) / "notify_config.json"

@@ -266,6 +266,36 @@ class PairingTest(ControlCase):
             self.assertNotIn(key, f.read())
         self.assertNotIn(code, self.log.getvalue())
 
+    def test_saving_at_the_same_time(self):
+        path, errors = os.path.join(os.path.dirname(self.keys), "limits.json"), []
+
+        def save(n):
+            try:
+                for _ in range(40):
+                    control._write_private(path, {"by": n, "text": "x" * 500 * n})
+            except OSError as e:
+                errors.append(e)
+
+        threads = [threading.Thread(target=save, args=(n,)) for n in range(1, 6)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+        self.assertEqual(errors, [])
+        with open(path) as f:
+            saved = json.load(f)
+        self.assertEqual(len(saved["text"]), 500 * saved["by"])
+        self.assertEqual([n for n in os.listdir(os.path.dirname(path)) if n.startswith("limits.json.")], [])
+
+    def test_failed_save_keeps_the_old_file(self):
+        path = os.path.join(os.path.dirname(self.keys), "limits.json")
+        control._write_private(path, {"a": 1})
+        with self.assertRaises(TypeError):
+            control._write_private(path, {"a": object()})
+        with open(path) as f:
+            self.assertEqual(json.load(f), {"a": 1})
+        self.assertEqual([n for n in os.listdir(os.path.dirname(path)) if n.startswith("limits.json.")], [])
+
     @unittest.skipIf(os.name == "nt", "Windows has no such permissions")
     def test_files_are_private(self):
         self.start("code")

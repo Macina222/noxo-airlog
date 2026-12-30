@@ -10,6 +10,7 @@ import os
 import secrets
 import shutil
 import subprocess
+import tempfile
 import threading
 import time
 import traceback
@@ -137,11 +138,15 @@ def _matches(state: dict, data: dict) -> bool:
 
 
 def _write_private(path: str, data) -> None:
-    tmp = path + ".tmp"
-    with open(tmp, "w") as f:
-        os.chmod(tmp, 0o600)   # before the contents
-        json.dump(data, f)
-    os.replace(tmp, path)
+    # Its own name for every save: two phones can save at once. mkstemp makes it readable only by this user.
+    fd, tmp = tempfile.mkstemp(prefix=os.path.basename(path) + ".", dir=os.path.dirname(path))
+    try:
+        with os.fdopen(fd, "w") as f:
+            json.dump(data, f)
+        os.replace(tmp, path)
+    except BaseException:
+        os.remove(tmp)
+        raise
 
 
 def _sha(key: str) -> str:

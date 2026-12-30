@@ -45,6 +45,7 @@ import pl.mzych.noxoairlog.data.AppSettings
 import pl.mzych.noxoairlog.data.NowData
 import pl.mzych.noxoairlog.data.Pollutant
 import pl.mzych.noxoairlog.data.TIERS
+import pl.mzych.noxoairlog.data.comfortStatus
 import pl.mzych.noxoairlog.data.dysonCutoffs
 import pl.mzych.noxoairlog.data.severityScore
 
@@ -177,9 +178,9 @@ internal fun TemperatureDetails(value: Double?) {
         DetailRow(Icons.Rounded.Tune,
             "Green zone = your comfort range %.1f–%.1f °C (Settings → Comfort ranges).".format(c.start, c.endInclusive))
         value?.let { v ->
-            val text = when {
-                v < c.start -> "Now %.1f °C — %.1f °C below the range.".format(v, c.start - v)
-                v > c.endInclusive -> "Now %.1f °C — %.1f °C above the range.".format(v, v - c.endInclusive)
+            val text = when (comfortStatus(v, c, decimals = 1).first) {
+                "Below comfort" -> "Now %.1f °C — %.1f °C below the range.".format(v, c.start - v)
+                "Above comfort" -> "Now %.1f °C — %.1f °C above the range.".format(v, v - c.endInclusive)
                 else -> "Now %.1f °C — inside the range.".format(v)
             }
             DetailRow(Icons.Rounded.Thermostat, text)
