@@ -19,8 +19,6 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v7
-      - name: Stop if About me is not filled in
-        run: "! grep -nE '\\[(Your photo|Who you are|Why you built)' site/index.html"
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:

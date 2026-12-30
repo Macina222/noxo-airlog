@@ -84,8 +84,8 @@ section p strong{color:var(--text);font-weight:600}
 details{margin-top:40px;border-top:1px solid var(--line);padding-top:20px}
 summary{cursor:pointer;font-weight:600;font-size:19px}
 details li{margin-top:14px;color:var(--soft);max-width:60ch}details strong{color:var(--text);font-weight:600}
-.about{display:grid;grid-template-columns:minmax(0,340px) 1fr;gap:clamp(32px,6vw,100px);align-items:center}
-.photo{width:100%;aspect-ratio:1;object-fit:cover;border-radius:50%;background:var(--wash);display:grid;place-items:center;color:var(--soft)}
+.about{display:grid;grid-template-columns:minmax(0,340px) 1fr;gap:clamp(32px,6vw,100px)}
+.photo{width:100%;margin-top:28px;aspect-ratio:1;object-fit:cover;border-radius:50%;background:var(--wash)}
 .about a{color:var(--violet);font-weight:600}
 footer{margin-top:clamp(72px,10vw,150px);padding:30px var(--gut) 44px;border-top:1px solid var(--line);color:var(--soft);font-size:16px;display:flex;flex-wrap:wrap;gap:12px 40px;justify-content:space-between}
 @media(max-width:860px){
@@ -199,15 +199,17 @@ footer{margin-top:clamp(72px,10vw,150px);padding:30px var(--gut) 44px;border-top
   <div><h2>No purifier yet?</h2><p>Tap <strong>Try the demo</strong> on the app’s first screen. Every tab works with two weeks of sample data.</p></div>
   <div><h2>Have a different Dyson model?</h2><p>Support for more models starts with a short report from an owner. <a href="https://github.com/Macina222/noxo-airlog/issues/new?template=new_purifier.yml">Report your purifier</a></p></div>
  </section>
- <!-- ABOUT ME: replace every [text in brackets]. Photo: save it as img/me.jpg (square) and swap the <div class="photo"> for
-      <img class="photo" src="img/me.jpg" width="600" height="600" alt="Your name"> -->
+ <!-- For a photo: save it as img/me.jpg (square) and add below the heading:
+      <img class="photo" src="img/me.jpg" width="600" height="600" alt="Maciej Zych"> -->
  <section class="about" id="about">
-  <div class="photo">[Your photo]</div>
-  <div><h2>About me</h2>
-   <p>[Who you are: your name, where you live, what you do.]</p>
-   <p>[Why you built AirLog: what you wanted to know about your air and what was missing.]</p>
-   <p><a href="https://github.com/Macina222">GitHub</a></p></div>
- </section>
+  <div><h2>About me</h2></div>
+  <div>
+   <p>I'm Maciej Zych (<a href="https://github.com/Macina222">Macina222</a> on GitHub), a student at the Warsaw University of Technology. I love dancing, music, films and finding unconventional ways to solve my problems.</p>
+   <p>AirLog began while I was reading my brother's bachelor's thesis, where he mentioned MQTT. I started digging into it and found a way to connect to my own purifier. Then I looked at what data I could get out of it, and that grew into the bigger project you see here.</p>
+   <p>Noxo AirLog is a hobby project, and something I'm happy to show in public. I wanted to build something in my free time that I use regularly myself. I also wanted others to be able to judge it and give me tips for the future.</p>
+   <p><a href="https://github.com/Macina222/noxo-airlog/issues/new?template=idea.yml">Tell me where AirLog should go next</a></p>
+  </div>
+</section>
 </main>
 <footer><span>Noxo AirLog is open source under the MIT License.</span><span>Not affiliated with or endorsed by Dyson.</span></footer>
 <script>
