@@ -92,6 +92,8 @@ class ControlModel(val control: PurifierControl, private val scope: CoroutineSco
             savedNotifications = info?.notifications
             failures = failures - oldFailures
             oldFailures = failures.keys
+            if (oldNotificationsError) notificationsError = null
+            oldNotificationsError = notificationsError != null
             syncAlarm()
         } catch (e: ControlException) {
             info = null
@@ -206,9 +208,12 @@ class ControlModel(val control: PurifierControl, private val scope: CoroutineSco
     /** Why the last change was not saved. */
     var notificationsError by mutableStateOf<String?>(null)
         private set
+    /** Shown since the last refresh or longer, as in [oldFailures]. */
+    private var oldNotificationsError = false
 
     fun changeNotifications(change: (NotificationSettings) -> NotificationSettings) {
         notificationsError = null
+        oldNotificationsError = false
         notificationChanges = notificationChanges + change
         scope.launch {
             oneRequest.withLock {

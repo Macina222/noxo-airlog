@@ -446,7 +446,8 @@ class ConfigTest(unittest.TestCase):
     def test_wrong_types_in_config(self):
         self.files("{}")
         default = notify.app_settings()
-        for wrong in ('{"enabled": true, "quiet_hours": "23-7"}', '{"quiet_hours": [23]}', '{"quiet_hours": [23, 99]}'):
+        for wrong in ('{"enabled": true, "quiet_hours": "23-7"}', '{"quiet_hours": [23]}', '{"quiet_hours": [23, 99]}',
+                      '{"thresholds": null}', '{"thresholds": 5}', "[]", "null", "5"):
             self.files(wrong)
             self.assertEqual(notify.app_settings(), default, wrong)
 

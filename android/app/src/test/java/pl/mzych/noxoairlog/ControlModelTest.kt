@@ -436,6 +436,20 @@ class ControlModelTest : CollectorTest() {
         }
     }
 
+    @Test fun notificationErrorGoesAwayAtTheSecondRefresh() {
+        collectorWithNotifications()
+        test { model ->
+            status = 500
+            model.turn(PushRule.FILTER, false)
+            settle()
+            status = 200
+            model.refresh()
+            assertNotNull(model.notificationsError)   // it may have come just before this refresh
+            model.refresh()
+            assertNull(model.notificationsError)
+        }
+    }
+
     @Test fun quickNotificationTapsAreBothSaved() {
         collectorWithNotifications()
         test { model ->

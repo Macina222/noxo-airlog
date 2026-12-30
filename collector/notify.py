@@ -113,14 +113,15 @@ def save_json(path: Path, data) -> None:
 def load_config() -> dict:
     cfg = json.loads(json.dumps(DEFAULT_CONFIG))  # deep copy
     user = load_json(CONFIG_FILE, {})
-    for k, v in user.items():
+    for k, v in user.items() if isinstance(user, dict) else ():
         if isinstance(v, dict) and isinstance(cfg.get(k), dict):
             cfg[k].update(v)
         else:
             cfg[k] = v
+    for k in ("thresholds", "enabled"):   # a wrong value here must not stop control.py, which reads this too
+        if not isinstance(cfg[k], dict):
+            cfg[k] = dict(DEFAULT_CONFIG[k])
     cfg["thresholds"].update(load_limits())   # set in the app, so they win over the file
-    if not isinstance(cfg["enabled"], dict):
-        cfg["enabled"] = dict(DEFAULT_CONFIG["enabled"])
     if not valid_hours(cfg["quiet_hours"]):
         cfg["quiet_hours"] = DEFAULT_CONFIG["quiet_hours"]
     if app := load_notifications():
