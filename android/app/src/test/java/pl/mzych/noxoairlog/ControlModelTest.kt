@@ -19,6 +19,7 @@ import pl.mzych.noxoairlog.ControlKey.NIGHT
 import pl.mzych.noxoairlog.ControlKey.POWER
 import pl.mzych.noxoairlog.data.ControlProblem
 import pl.mzych.noxoairlog.data.Level.Fixed
+import pl.mzych.noxoairlog.data.PushRule
 import pl.mzych.noxoairlog.data.QuickTile
 import pl.mzych.noxoairlog.data.Schedule
 import pl.mzych.noxoairlog.data.Setting
@@ -390,4 +391,83 @@ class ControlModelTest : CollectorTest() {
         saved.remove("key")
         assertFalse(ControlModel(newControl(), this).hasControls)
     }
+
+    // ── notification settings ──
+
+    private var stored = JSONObject().put("quiet", true).put("quiet_hours", org.json.JSONArray(listOf(22, 6)))
+        .put("enabled", JSONObject(PushRule.entries.associate { it.key to true })).put("topic_set", true).put("location_set", true)
+
+    /** A collector that keeps what it gets. */
+    private fun collectorWithNotifications() {
+        respond = {
+            if (it.line.startsWith("POST /api/notifications") && status == 200) {
+                stored = JSONObject(it.body).put("topic_set", true).put("location_set", true)
+            }
+            if (status != 200) status to "{}"
+            else if (it.line.startsWith("GET")) 200 to JSONObject(info).put("notifications", stored).toString()
+            else 200 to JSONObject().put("notifications", stored).toString()
+        }
+    }
+
+    private fun ControlModel.turn(rule: PushRule, on: Boolean) = changeNotifications { it.copy(enabled = it.enabled + (rule.key to on)) }
+    private fun ControlModel.isOn(rule: PushRule) = notifications?.enabled?.get(rule.key)
+
+    @Test fun notificationSwitchShowsAtOnceAndIsSaved() {
+        collectorWithNotifications()
+        test { model ->
+            var during: Boolean? = null
+            duringRequest = { during = model.isOn(PushRule.FILTER) }
+            model.turn(PushRule.FILTER, false)
+            settle()
+            assertEquals(false, during)
+            assertEquals(false, model.isOn(PushRule.FILTER))
+            assertNull(model.notificationsError)
+        }
+    }
+
+    @Test fun failedNotificationChangeGoesBack() {
+        collectorWithNotifications()
+        test { model ->
+            status = 500
+            model.turn(PushRule.FILTER, false)
+            settle()
+            assertEquals(true, model.isOn(PushRule.FILTER))
+            assertEquals("Something went wrong on the collector.", model.notificationsError)
+        }
+    }
+
+    @Test fun quickNotificationTapsAreBothSaved() {
+        collectorWithNotifications()
+        test { model ->
+            model.turn(PushRule.FILTER, false)
+            model.turn(PushRule.SMOG, false)
+            settle()
+            val last = JSONObject(sent.last()).getJSONObject("enabled")
+            assertFalse(last.getBoolean("filter") || last.getBoolean("forecast_smog"))
+        }
+    }
+
+    @Test fun notificationsStayWhenTheCollectorIsAway() {
+        collectorWithNotifications()
+        test { model ->
+            status = 500
+            model.refresh()
+            assertNull(model.info)
+            assertEquals(true, model.isOn(PushRule.FILTER))
+        }
+    }
+
+    @Test fun quietHoursSurviveTurningOff() {
+        collectorWithNotifications()
+        test { model ->
+            for (on in listOf(false, true)) {
+                model.changeNotifications { it.copy(quiet = on) }
+                settle()
+                assertEquals("[22,6]", JSONObject(sent.last()).getJSONArray("quiet_hours").toString())
+            }
+            assertEquals(true, model.notifications?.quiet)
+        }
+    }
+
+    @Test fun olderCollectorHasNoNotifications() = test { model -> assertNull(model.notifications) }
 }

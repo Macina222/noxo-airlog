@@ -129,6 +129,7 @@ data class ControlInfo(
     val schedules: List<Schedule>? = null,   // null also with a collector that can't do them
     val alarm: Long? = null,    // this phone's next alarm as the collector knows it, epoch seconds
     val limits: Map<String, Double>? = null,   // the paired phones' alert limits; empty = none sent yet, null = an older collector
+    val notifications: NotificationSettings? = null,   // null also with an older collector
 )
 
 enum class PairMethod { REMOTE, CODE }
@@ -192,6 +193,7 @@ class PurifierControl internal constructor(
             paired = json.getBoolean("paired"),
             state = json.optJSONObject("state")?.let(::parseControlState),
             limits = json.optJSONObject("limits")?.let(::parseLimits),
+            notifications = json.optJSONObject("notifications")?.let(::parseNotifications),
         ).withSchedules(json)
     }
 
@@ -252,6 +254,9 @@ class PurifierControl internal constructor(
 
     suspend fun sendLimits(limits: Map<String, Double>): Map<String, Double> =
         request("/api/limits", JSONObject(limits)) { _, json -> parseLimits(json.getJSONObject("limits")) }
+
+    suspend fun sendNotifications(settings: NotificationSettings): NotificationSettings =
+        request("/api/notifications", settings.toJson()) { _, json -> parseNotifications(json.getJSONObject("notifications")) }
 
     /** Adds an export (checked with [readExport]) to the collector's history; only new readings and notes are counted. */
     suspend fun importHistory(export: File): ImportResult {

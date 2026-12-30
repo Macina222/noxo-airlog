@@ -23,6 +23,7 @@ import pl.mzych.noxoairlog.data.ControlInfo
 import pl.mzych.noxoairlog.data.ControlProblem
 import pl.mzych.noxoairlog.data.ControlState
 import pl.mzych.noxoairlog.data.LimitsStep
+import pl.mzych.noxoairlog.data.NotificationSettings
 import pl.mzych.noxoairlog.data.PairedPhone
 import pl.mzych.noxoairlog.data.PurifierControl
 import pl.mzych.noxoairlog.data.QuickTile
@@ -88,6 +89,7 @@ class ControlModel(val control: PurifierControl, private val scope: CoroutineSco
         try {
             info = control.fetch()
             problem = null
+            savedNotifications = info?.notifications
             failures = failures - oldFailures
             oldFailures = failures.keys
             syncAlarm()
@@ -173,6 +175,7 @@ class ControlModel(val control: PurifierControl, private val scope: CoroutineSco
     private fun unpaired() {
         info = info?.copy(paired = false, state = null)
         phones = null
+        savedNotifications = null
     }
 
     /** true = the limits are the same here and on the collector, or can't be; false = try again later. */
@@ -191,6 +194,35 @@ class ControlModel(val control: PurifierControl, private val scope: CoroutineSco
         }
         if (agreed != null) control.agreedLimits = agreed
         true
+    }
+
+    /** As the collector has them; kept while it can't be reached. */
+    private var savedNotifications by mutableStateOf<NotificationSettings?>(null)
+    /** On their way, in order. */
+    private var notificationChanges by mutableStateOf<List<(NotificationSettings) -> NotificationSettings>>(emptyList())
+
+    /** With the changes on their way; null = not known yet, not paired, or an older collector. */
+    val notifications: NotificationSettings? get() = savedNotifications?.let { notificationChanges.fold(it) { s, change -> change(s) } }
+    /** Why the last change was not saved. */
+    var notificationsError by mutableStateOf<String?>(null)
+        private set
+
+    fun changeNotifications(change: (NotificationSettings) -> NotificationSettings) {
+        notificationsError = null
+        notificationChanges = notificationChanges + change
+        scope.launch {
+            oneRequest.withLock {
+                withContext(NonCancellable) {
+                    try {
+                        savedNotifications?.let { savedNotifications = control.sendNotifications(change(it)) }
+                    } catch (e: ControlException) {
+                        if (e.problem == ControlProblem.NOT_PAIRED) unpaired()
+                        notificationsError = controlMessage(e)
+                    }
+                    notificationChanges = notificationChanges - change
+                }
+            }
+        }
     }
 
     /** null = none can be made: not paired, or the collector is older or can't be reached. */
