@@ -36,7 +36,10 @@ h1{font-size:clamp(38px,5.5vw,84px);font-stretch:112%;grid-column:1/-1;max-width
 .tier{display:block;font-size:clamp(84px,10.6vw,170px);line-height:.98;font-weight:750;letter-spacing:-.04em;white-space:nowrap;margin-left:-.04em;transition:font-stretch .35s}
 .values{display:flex;flex-wrap:wrap;gap:6px 30px;margin-top:14px;padding:0;list-style:none;font-variant-numeric:tabular-nums}
 .values b{font-weight:700;font-size:22px;margin-left:5px;display:inline-block;min-width:2ch}
-.day{position:relative;margin-top:auto;padding-top:34px}
+.day{position:relative;margin-top:auto;padding-top:34px;cursor:pointer;touch-action:pan-y;user-select:none;-webkit-user-select:none}
+.day:active{cursor:ew-resize}
+.hint{position:absolute;top:0;left:var(--gut);font-size:16px;font-weight:550}
+.jump .head{transition:left .25s}.jump .head i{transition:left .25s,top .25s,border-color .25s}
 .plot{position:relative;height:clamp(150px,24vh,220px)}
 .plot svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
 .plot path{vector-effect:non-scaling-stroke}
@@ -44,8 +47,8 @@ h1{font-size:clamp(38px,5.5vw,84px);font-stretch:112%;grid-column:1/-1;max-width
 .head i{position:absolute;left:50%;width:22px;height:22px;margin:-11px;border-radius:50%;background:var(--on);border:4px solid var(--tier,#22C55E);box-shadow:0 0 0 2px var(--on);transition:border-color .25s}
 .note{position:absolute;transform:translate(16px,-6px);font-weight:600;font-size:16px;line-height:1.25;white-space:nowrap;pointer-events:none}
 .note span{display:block;font-weight:450}
-.plot input{position:absolute;inset:-20px 0 0;width:100%;height:calc(100% + 20px);opacity:0;cursor:ew-resize;margin:0;touch-action:pan-y}
-.plot:has(input:focus-visible){outline:3px solid var(--on);outline-offset:-3px}
+.plot input{position:absolute;inset:-20px 0 0;width:100%;height:calc(100% + 20px);opacity:0;margin:0;pointer-events:none}
+.day:not(.pointer) .plot:has(input:focus-visible){outline:3px solid var(--on);outline-offset:-3px}
 .good{position:absolute;left:46%;transform:translateY(-100%);font-size:14px;padding-bottom:3px;pointer-events:none}
 .ticks{position:relative;height:42px;background:var(--ink);color:#fff;font-size:14px;font-variant-numeric:tabular-nums}
 .ticks span{position:absolute;transform:translateX(-50%);line-height:42px}
@@ -93,6 +96,7 @@ footer{margin-top:clamp(72px,10vw,150px);padding:30px var(--gut) 44px;border-top
  .values{gap:2px 20px}.values b{font-size:19px}
  .cause{grid-template-columns:1fr 1fr;gap:28px 14px}.cause>div{grid-column:1/-1}.cause .phone:last-child{margin-top:44px}
  .phone{border-width:5px}.crop{height:460px}.crop{max-width:320px}.report .crop{order:2;margin-top:0}
+ .day{padding-top:56px}.hint{top:18px}
  .ticks span:nth-child(odd){display:none}
  .note{transform:translate(calc(-100% - 24px),-6px);text-align:right}.good{left:33%}
  .photo{max-width:200px}
@@ -120,7 +124,8 @@ footer{margin-top:clamp(72px,10vw,150px);padding:30px var(--gut) 44px;border-top
    <ul class="values" id="values"></ul>
   </div>
  </div>
- <div class="day">
+ <div class="day" id="day">
+  <p class="hint" id="hint" aria-hidden="true">Pick a time on the chart</p>
   <div class="plot" id="plot">
    <svg viewBox="0 0 1000 200" preserveAspectRatio="none" aria-hidden="true">
     <path d="M0 150.0H1000" stroke="currentColor" stroke-width="1.5" stroke-dasharray="7 7" opacity=".55"/>
@@ -216,9 +221,19 @@ function show(){
  $("head").style.left=i/(D.length-1)*100+"%";$("head").firstElementChild.style.top=`calc(${100-p[1]*25}% + ${14*p[1]/4}px)`;
  s.setAttribute("aria-valuetext",`${p[0]}, ${t[0]}`);
 }
-s.addEventListener("input",show);show();
-// Pointing is enough on a computer; touch drags the slider itself.
-$("plot").addEventListener("pointermove",e=>{if(e.pointerType!="mouse")return;s.value=Math.round(e.clientX/innerWidth*(D.length-1));show()});
+show();
+// The line follows the mouse until the first click. Then it stays there and moves only by click, drag or arrow keys.
+const day=$("day");let held=false,picked=false;
+const pick=()=>{picked=true;$("hint").hidden=true};
+const move=(e,jump)=>{const r=$("plot").getBoundingClientRect();day.classList.toggle("jump",jump);s.value=Math.round((e.clientX-r.left)/r.width*(D.length-1));show()};
+s.addEventListener("input",()=>{pick();show()});
+day.addEventListener("pointerdown",e=>{if(e.button||!e.isPrimary)return;held=true;day.classList.add("pointer");day.setPointerCapture(e.pointerId);if(e.pointerType=="mouse"){pick();move(e,true)}});
+day.addEventListener("pointermove",e=>{if(held)pick();if(held||e.pointerType=="mouse"&&!picked)move(e,false)});
+// Touch waits for the finger to lift, so scrolling the page over the chart doesn't move the line.
+day.addEventListener("pointerup",e=>{if(!held)return;held=false;if(e.pointerType!="mouse"){pick();move(e,true)}s.focus({preventScroll:true})});
+// The focus frame is for the keyboard only.
+s.addEventListener("keydown",()=>day.classList.remove("pointer"));
+day.addEventListener("pointercancel",()=>held=false);
 </script>
 </body>
 </html>
