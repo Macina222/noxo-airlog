@@ -24,7 +24,7 @@ PORT = 8000
 # Sent in /api/now. Raise by 1 when the collector offers the app something new. Raise MIN_COLLECTOR_API in the app's
 # data/DysonApi.kt too only when the app can't do without it: older collectors then get "Update the collector".
 # 2 = control and pairing (control.py) and schedules (schedules.py); older collectors only lack them.
-# 3 = export and import of the history (transfer.py) and shared alert limits (control.py); older collectors only lack it.
+# 3 = export and import of the history (transfer.py), shared alert limits and notification settings (control.py); older collectors only lack it.
 API_VERSION = 3
 
 # Control works only over Tailscale, which encrypts the traffic: these are its addresses.
@@ -691,7 +691,7 @@ class Handler(BaseHTTPRequestHandler):
             status, payload = self._import_history()
             self._send(status, payload, "application/json; charset=utf-8")
             return
-        if path not in ("/api/events", "/api/control", "/api/schedules", "/api/limits", "/api/pair", "/api/phones"):
+        if path not in ("/api/events", "/api/control", "/api/schedules", "/api/limits", "/api/notifications", "/api/pair", "/api/phones"):
             self._send(404, b'{"error":"Not found"}', "application/json")
             return
         try:

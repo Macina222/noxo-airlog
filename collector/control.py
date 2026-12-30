@@ -21,6 +21,7 @@ HOME = os.path.expanduser("~")
 # {"sha", "name", "paired"} per phone, sha = SHA-256 of its key; delete the file to unpair all
 KEYS_FILE = os.path.join(HOME, "airlog_keys.json")
 LIMITS_FILE = os.path.join(HOME, "airlog_limits.json")
+NOTIFICATIONS_FILE = os.path.join(HOME, "airlog_notifications.json")
 CODE_FILE = os.path.join(HOME, "airlog_pair_code.json")   # read by setup.py --code
 PORT = 8001
 MAX_BODY = 1024
@@ -169,6 +170,43 @@ def clean_limits(v) -> dict:
     return v
 
 
+# What the app can turn off: the rules of notify.py without new_phone, or a stranger's phone could silence the push about itself.
+# Same keys: PushRule in the app's data/Notifications.kt.
+NOTIFICATIONS = ("indoor_pm25", "indoor_voc", "indoor_hcho", "water_tank", "tank_question", "filter", "schedule_missed",
+                 "forecast_storm", "forecast_gusts", "forecast_smog", "forecast_airing", "collector_stale", "collector_power")
+
+
+def load_notifications() -> dict | None:
+    """The notification settings from the app, for notify.py. None = none were sent yet, so notify_config.json counts."""
+    try:
+        with open(NOTIFICATIONS_FILE) as f:
+            return clean_notifications(json.load(f))
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError, ControlError) as e:
+        print(f"{NOTIFICATIONS_FILE} can't be read: {e}", flush=True)
+        return None
+
+
+def valid_hours(v) -> bool:
+    """[start, end) in full hours."""
+    return isinstance(v, list) and len(v) == 2 and all(type(h) is int and 0 <= h <= 23 for h in v)
+
+
+def clean_notifications(v) -> dict:
+    if not (isinstance(v, dict) and set(v) == {"quiet", "quiet_hours", "enabled"} and isinstance(v["quiet"], bool)
+            and valid_hours(v["quiet_hours"]) and v["quiet_hours"][0] != v["quiet_hours"][1]
+            and isinstance(v["enabled"], dict) and set(v["enabled"]) == set(NOTIFICATIONS)
+            and all(isinstance(on, bool) for on in v["enabled"].values())):
+        raise ControlError(400, "wrong notification settings")
+    return v
+
+
+def _notification_info() -> dict:
+    import notify   # here, because notify.py imports this file
+    return notify.app_settings()
+
+
 def _load_keys() -> list[dict]:
     """ControlError 500 when the file can't be read: as an empty list it would unpair the phones, and pairing would erase them."""
     try:
@@ -299,6 +337,7 @@ class Control:
             with self._cond:
                 out["state"] = self._app_state()
             out["limits"] = load_limits()
+            out["notifications"] = _notification_info()
             if self.schedules:
                 out.update(self.schedules.info(self.phone_id(key)))
         return out
@@ -458,6 +497,14 @@ class Control:
         _write_private(LIMITS_FILE, clean_limits(body))
         return {"limits": body}
 
+    # ── notifications ──
+
+    def set_notifications(self, key: str, body) -> dict:
+        if not self.paired(key):
+            raise ControlError(401, "this phone is not paired")
+        _write_private(NOTIFICATIONS_FILE, clean_notifications(body))
+        return {"notifications": _notification_info()}
+
     # ── history from another collector ──
 
     def add_history(self, key: str) -> dict:
@@ -537,6 +584,8 @@ class Handler(BaseHTTPRequestHandler):
                 return 200, self.server.control.schedules.change(self._key(), self._body())
             if self.path == "/api/limits":
                 return 200, self.server.control.set_limits(self._key(), self._body())
+            if self.path == "/api/notifications":
+                return 200, self.server.control.set_notifications(self._key(), self._body())
             if self.path == "/api/pair":
                 return self.server.control.pair(self._body())
             if self.path == "/api/phones":

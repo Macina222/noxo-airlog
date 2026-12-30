@@ -403,6 +403,53 @@ class ConfigTest(unittest.TestCase):
         self.assertEqual([got["thresholds"][k] for k in ("pm25", "voc", "hcho")], [10, 3, 0.2])
         self.assertEqual(got["topic"], "t")
 
+    def files(self, config: str, app: str | None = None):
+        """notify_config.json and, when given, what a paired phone sent."""
+        d = tempfile.TemporaryDirectory()
+        self.addCleanup(d.cleanup)
+        cfg, saved = Path(d.name) / "notify_config.json", Path(d.name) / "notifications.json"
+        cfg.write_text(config)
+        if app is not None:
+            saved.write_text(app)
+        for p in (mock.patch.object(notify, "CONFIG_FILE", cfg), mock.patch.object(control, "NOTIFICATIONS_FILE", str(saved)),
+                  mock.patch.object(control, "LIMITS_FILE", str(Path(d.name) / "limits.json")),
+                  contextlib.redirect_stdout(io.StringIO())):
+            p.__enter__()
+            self.addCleanup(p.__exit__, None, None, None)
+
+    BY_HAND = '{"topic": "t", "quiet_hours": [21, 8], "enabled": {"filter": false, "new_phone": false}}'
+
+    def test_notifications_by_hand_until_the_app_sends_some(self):
+        self.files(self.BY_HAND)
+        got = notify.load_config()
+        self.assertEqual((got["quiet_hours"], got["enabled"]["filter"]), ([21, 8], False))
+        self.assertTrue(got["enabled"]["new_phone"])   # can't be turned off
+        self.assertEqual(notify.app_settings()["quiet_hours"], [21, 8])
+
+    def test_notifications_from_the_app_win(self):
+        self.files(self.BY_HAND, json.dumps({"quiet": False, "quiet_hours": [22, 6],
+                                             "enabled": dict.fromkeys(control.NOTIFICATIONS, True)}))
+        got = notify.load_config()
+        self.assertEqual((got["quiet_hours"], got["enabled"]["filter"]), ([0, 0], True))
+        app = notify.app_settings()
+        self.assertEqual((app["quiet"], app["quiet_hours"], app["topic_set"]), (False, [22, 6], True))
+
+    def test_damaged_notifications_file_keeps_the_config(self):
+        self.files(self.BY_HAND, "{")
+        self.assertEqual(notify.load_config()["quiet_hours"], [21, 8])
+
+    def test_quiet_hours_off_by_hand(self):
+        self.files('{"quiet_hours": [0, 0]}')
+        app = notify.app_settings()
+        self.assertEqual((app["quiet"], app["quiet_hours"]), (False, [23, 7]))
+
+    def test_wrong_types_in_config(self):
+        self.files("{}")
+        default = notify.app_settings()
+        for wrong in ('{"enabled": true, "quiet_hours": "23-7"}', '{"quiet_hours": [23]}', '{"quiet_hours": [23, 99]}'):
+            self.files(wrong)
+            self.assertEqual(notify.app_settings(), default, wrong)
+
     def test_typo_in_config_names_the_file_and_line(self):
         with tempfile.TemporaryDirectory() as d:
             path = Path(d) / "notify_config.json"

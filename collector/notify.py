@@ -24,7 +24,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from api import TANK_MERGE_S, build_events_payload, load_rows, read_battery, tank_events  # noqa: E402  (same directory on the phone)
-from control import ControlError, _load_keys, load_limits  # noqa: E402
+from control import NOTIFICATIONS, ControlError, _load_keys, load_limits, load_notifications, valid_hours  # noqa: E402
 import schedules  # noqa: E402
 
 HOME = Path.home()
@@ -119,7 +119,30 @@ def load_config() -> dict:
         else:
             cfg[k] = v
     cfg["thresholds"].update(load_limits())   # set in the app, so they win over the file
+    if not isinstance(cfg["enabled"], dict):
+        cfg["enabled"] = dict(DEFAULT_CONFIG["enabled"])
+    if not valid_hours(cfg["quiet_hours"]):
+        cfg["quiet_hours"] = DEFAULT_CONFIG["quiet_hours"]
+    if app := load_notifications():
+        cfg["quiet_hours"] = app["quiet_hours"] if app["quiet"] else [0, 0]
+        cfg["enabled"].update(app["enabled"])
+    cfg["enabled"]["new_phone"] = True   # the app says "Always on"
     return cfg
+
+
+def app_settings() -> dict:
+    """The notification settings as the app shows them (control.py)."""
+    cfg = load_config()
+    start, end = cfg["quiet_hours"]
+    saved = load_notifications()
+    return {
+        "quiet": start != end,
+        # Kept while they are off, so that turning them on again brings them back.
+        "quiet_hours": saved["quiet_hours"] if saved else [start, end] if start != end else DEFAULT_CONFIG["quiet_hours"],
+        "enabled": {k: bool(cfg["enabled"].get(k)) for k in NOTIFICATIONS},
+        "topic_set": bool(cfg.get("topic")),
+        "location_set": cfg.get("lat") is not None and cfg.get("lon") is not None,
+    }
 
 
 def send(cfg: dict, title: str, message: str, priority: int = 3, tags: list[str] | None = None,

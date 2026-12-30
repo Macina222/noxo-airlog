@@ -8,9 +8,11 @@ import tempfile
 import threading
 import time
 import unittest
+from pathlib import Path
 from unittest import mock
 
 import control
+import notify
 import schedules
 from control import Control, ControlError, command_data
 
@@ -52,6 +54,8 @@ class ControlCase(unittest.TestCase):
         self.log = io.StringIO()
         for p in (mock.patch.object(control, "KEYS_FILE", self.keys), mock.patch.object(control, "CODE_FILE", self.code),
                   mock.patch.object(control, "LIMITS_FILE", os.path.join(d.name, "limits.json")),
+                  mock.patch.object(control, "NOTIFICATIONS_FILE", os.path.join(d.name, "notifications.json")),
+                  mock.patch.object(notify, "CONFIG_FILE", Path(d.name) / "notify_config.json"),
                   mock.patch.object(control, "_notify_code"), mock.patch.object(control, "CONFIRM_S", 0.05),
                   mock.patch.object(control.time, "monotonic", lambda: self.clock),
                   contextlib.redirect_stdout(self.log), contextlib.redirect_stderr(self.log)):
@@ -399,6 +403,26 @@ class ServerTest(ControlCase):
         with open(control.LIMITS_FILE, "w") as f:
             f.write("{")
         self.assertEqual(control.load_limits(), {})
+
+    def test_notifications(self):
+        body = {"quiet": True, "quiet_hours": [22, 6], "enabled": {**dict.fromkeys(control.NOTIFICATIONS, True), "filter": False}}
+        self.assertEqual(self.call("POST", "/api/notifications", json.dumps(body))[0], 401)
+        self.assertNotIn("notifications", self.call("GET", "/api/control")[1])
+        auth = {"Authorization": f"Bearer {self.paired_key()}"}
+        first = self.call("GET", "/api/control", **auth)[1]["notifications"]
+        self.assertEqual(first, {"quiet": True, "quiet_hours": [23, 7], "enabled": dict.fromkeys(control.NOTIFICATIONS, True),
+                                 "topic_set": False, "location_set": False})
+        saved = {**body, "topic_set": False, "location_set": False}
+        self.assertEqual(self.call("POST", "/api/notifications", json.dumps(body), **auth), (200, {"notifications": saved}))
+        self.assertEqual(self.call("GET", "/api/control", **auth)[1]["notifications"], saved)
+        for wrong in ([], {}, {**body, "x": 1}, {**body, "quiet": 1}, {**body, "quiet_hours": [7, 7]},
+                      {**body, "quiet_hours": [23, 24]}, {**body, "quiet_hours": [True, 7]}, {**body, "quiet_hours": [23]},
+                      {**body, "enabled": {}}, {**body, "enabled": {**body["enabled"], "new_phone": False}},
+                      {**body, "enabled": {**body["enabled"], "filter": 0}}):
+            self.assertEqual(self.call("POST", "/api/notifications", json.dumps(wrong), **auth)[0], 400, wrong)
+
+    def test_notification_keys_match_the_rules(self):
+        self.assertEqual({*control.NOTIFICATIONS, "new_phone"}, set(notify.DEFAULT_CONFIG["enabled"]))
 
     def test_taken_port_only_turns_control_off(self):
         self.assertIsNone(self.control.serve(self.server.server_port))
