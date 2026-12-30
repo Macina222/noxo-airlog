@@ -14,7 +14,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Air
 import androidx.compose.material.icons.rounded.Code
-import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Feedback
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.ui.platform.LocalUriHandler
@@ -390,9 +389,6 @@ private fun AboutSection(onOpenWhatsInside: () -> Unit, onOpenDataGuide: () -> U
             // The same 6 cards as on the Welcome screen.
             AboutButton(Icons.Rounded.AutoAwesome, "What's inside", onClick = onOpenWhatsInside)
             AboutButton(Icons.Rounded.Sensors, "About the data", onClick = onOpenDataGuide)
-            var noticeOpen by rememberSaveable { mutableStateOf(false) }
-            if (noticeOpen) AuthorNoticeDialog(onClose = { noticeOpen = false })
-            AboutButton(Icons.Rounded.Favorite, "Notice from Author") { noticeOpen = true }
             AboutButton(Icons.Rounded.Language, "Website", external = true) { uriHandler.openUri(WEBSITE_URL) }
             AboutButton(Icons.Rounded.Code, "Source code on GitHub", external = true) { uriHandler.openUri(GITHUB_URL) }
             AboutButton(Icons.Rounded.Feedback, "Send feedback", external = true) { uriHandler.openUri(FEEDBACK_URL) }
