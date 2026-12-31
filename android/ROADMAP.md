@@ -377,7 +377,7 @@ od 28 grudnia 2026, też 2.0): `2026-12-28-schedules-design.md`.
 Najpierw lista „DO ZROBIENIA PRZED 1.3” powyżej.
 Droga: aplikacja → `api.py` → `logger.py` → MQTT `{root}/{serial}/command`. Lokalnie, bez chmury Dysona. Format według
 `libdyson-neon`: `{"msg": "STATE-SET", "time": …, "mode-reason": "LAPP", "data": {"nmod": "ON"}}`.
-0. **Próba na PH04 przed pisaniem kodu** (za zgodą użytkownika): włączyć `nmod`, poczekać na potwierdzenie, przywrócić.
+0. **Próba na PH05 przed pisaniem kodu** (za zgodą użytkownika): włączyć `nmod`, poczekać na potwierdzenie, przywrócić.
    Jeśli oczyszczacz nie przyjmie komendy, sterowanie odpada.
 1. **`logger.py`** przyjmuje komendy od `api.py` przez port tylko na collectorze (127.0.0.1) i wysyła istniejącym
    połączeniem; druga sesja z tym samym ID wyrzucałaby pierwszą.
@@ -390,7 +390,7 @@ Droga: aplikacja → `api.py` → `logger.py` → MQTT `{root}/{serial}/command`
 6. **Wersja**: `API_VERSION` 2, `MIN_COLLECTOR_API` zostaje 1 (stary collector ukrywa sterowanie, bez pop-upu);
    `CollectorVersionTest` wymaga dziś równych liczb, więc do zmiany.
 7. **Testy**: złe wartości, zły podpis, powtórzona komenda, brak połączenia, potem każda funkcja na urządzeniu.
-   Na start tylko PH04.
+   Na start tylko PH05.
 
 ### Wersja 2.1 i dalej — pomysły (zapisane 29 grudnia 2026)
 

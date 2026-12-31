@@ -41,11 +41,16 @@ val GUIDE_ANCHORS = setOf(
     "home-location", "connect-the-app", "control-from-the-app", "move-to-another-collector", UPDATE_ANCHOR,
 )
 
+data class SupportedPurifier(val name: String, val type: String, val tested: Boolean)
+
 /**
- * Purifiers the app understands: name + MQTT product type. Keep in sync with SUPPORTED in
+ * Purifiers the app understands: name + MQTT product type, and whether it was tried on a real one. Keep in sync with SUPPORTED in
  * collector/setup.py and the list in docs/collector-setup.md.
  */
-val SUPPORTED_PURIFIERS = listOf("Purifier Humidify+Cool Formaldehyde (PH04)" to "358K")
+val SUPPORTED_PURIFIERS = listOf(
+    SupportedPurifier("Purifier Humidify+Cool PH2 De-NOx (PH05)", "358K", tested = true),
+    SupportedPurifier("Purifier Humidify+Cool Formaldehyde (PH04)", "358K", tested = false),
+)
 
 fun githubLink(anchor: String): String = "$DOC_URL#$anchor"
 

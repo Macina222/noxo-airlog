@@ -22,7 +22,7 @@ START = {"fpwr": "ON", "auto": "ON", "fnsp": "AUTO", "nmod": "OFF", "hume": "HUM
 
 
 class FakePurifier:
-    """Answers STATE-SET like the PH04 does; answers=False: stays silent."""
+    """Answers STATE-SET like the PH05 does; answers=False: stays silent."""
     def __init__(self, root="358K"):
         self.sent, self.answers, self.connected = [], True, True
         self.state = dict(START)

@@ -172,7 +172,7 @@ def parse_row(r: dict) -> dict | None:
         "faults": (r.get("faults") or "").strip(),
         "nmod": (r.get("nmod") or "").strip(),
         "cdrr": to_float(r.get("cdrr")),
-        "clsc": (r.get("clcr") or r.get("clsc") or "").strip(),  # PH04 reports the stage as clcr
+        "clsc": (r.get("clcr") or r.get("clsc") or "").strip(),  # PH05 reports the stage as clcr
         "fdir": (r.get("fdir") or "").strip(),
         "oson": (r.get("oson") or "").strip(),
         "ancp": (r.get("ancp") or "").strip(),

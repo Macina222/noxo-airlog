@@ -42,7 +42,7 @@ CHECK_TIMEOUT_S = 15
 CHECK_CLIENT_ID = "noxo-airlog-setup"
 # Purifiers the app understands, by MQTT product type (the topic root). Keep in sync with
 # SUPPORTED_PURIFIERS in android/.../data/Onboarding.kt and docs/collector-setup.md.
-SUPPORTED = {"358K": "Purifier Humidify+Cool Formaldehyde (PH04)"}
+SUPPORTED = {"358K": "Purifier Humidify+Cool PH2 De-NOx (PH05), tested; Formaldehyde (PH04), not tested yet"}
 REPORT_FILE = os.path.join(HOME, "dyson_report.json")
 REPORT_LISTEN_S = 20
 ISSUE_URL = "https://github.com/Macina222/noxo-airlog/issues/new"

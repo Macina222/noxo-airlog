@@ -316,17 +316,18 @@ private fun stepIcon(id: StepId): ImageVector = when (id) {
 @Composable
 private fun SupportedList() {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        SUPPORTED_PURIFIERS.forEach { (name, type) ->
+        SUPPORTED_PURIFIERS.forEach { (name, type, tested) ->
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
                     .background(MaterialTheme.colorScheme.secondaryContainer).padding(14.dp),
             ) {
-                Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = MaterialTheme.colorScheme.onSecondaryContainer)
+                Icon(if (tested) Icons.Rounded.CheckCircle else Icons.Rounded.Info, contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSecondaryContainer)
                 Column(Modifier.padding(start = 12.dp)) {
                     Text("Dyson $name", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSecondaryContainer)
-                    Text("Product type $type", style = MaterialTheme.typography.bodySmall,
+                    Text("Product type $type" + if (tested) "" else " · Not tested yet, should work", style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSecondaryContainer)
                 }
             }
