@@ -425,6 +425,14 @@ Droga: aplikacja → `api.py` → `logger.py` → MQTT `{root}/{serial}/command`
 9. **Tryb „poza domem”**: wymaga lokalizacji w tle.
 10. **Dane dla Home Assistant** przez MQTT discovery, na początek same odczyty, bez sterowania.
 
+**Na przyszłość (decyzja użytkownika 31 grudnia 2026: chce, ale nie teraz):**
+
+11. **Prostsza instalacja collectora**, w tej kolejności:
+    - `install.sh` dla Termuksa: jedna komenda zamiast 10 (pakiety, repo, `setup.py`, autostart przez Termux:Boot).
+    - Osobna aplikacja „AirLog Collector” (APK z Pythonem w środku, np. Chaquopy, bez Termuksa) dopiero, gdy kilka osób utknie
+      właśnie na Termuksie. Do sprawdzenia przed startem: pakiet `cryptography` w Chaquopy i praca w tle 24/7 na starych telefonach.
+      Logowanie do Dysona, IP oczyszczacza i Tailscale i tak zostają. `run.py` też, dla Raspberry Pi i komputerów.
+
 **Odradzane, też bez decyzji użytkownika:** reguła „wysoki PM2.5 → szybszy wentylator” (Auto było włączone przez 91%
 minut z PM2.5 powyżej 15), API Airly (regulamin z 2020 roku zakazuje
 budowania własnej bazy z ich danych).
