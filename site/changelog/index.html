@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>What’s new · Noxo AirLog</title>
+<meta name="description" content="What changed in every version of Noxo AirLog.">
+<link rel="stylesheet" href="../style.css">
+</head>
+<body class="sub" id="top">
+<header>
+ <nav class="bar" aria-label="Main">
+  <a class="name" href="../"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.35,17.95c-0.28,0.89,-1.01,1.62,-1.9,1.9c-1.51,0.48,-2.94,-0.23,-3.59,-1.42C8.51,17.78,9.03,17.0,9.77,17.0h0.01c0.34,0.0,0.68,0.16,0.84,0.46c0.17,0.32,0.5,0.54,0.89,0.54c0.55,0.0,1.0,-0.45,1.0,-1.0s-0.45,-1.0,-1.0,-1.0H3.0c-0.55,0.0,-1.0,-0.45,-1.0,-1.0v0.0c0.0,-0.55,0.45,-1.0,1.0,-1.0h8.5C13.46,14.0,15.0,15.9,14.35,17.95ZM18.91,5.67c-0.29,-1.26,-1.32,-2.29,-2.58,-2.58c-1.76,-0.4,-3.37,0.53,-4.02,1.98C12.0,5.74,12.48,6.5,13.21,6.5h0.0c0.39,0.0,0.75,-0.22,0.9,-0.57C14.34,5.38,14.87,5.0,15.5,5.0C16.33,5.0,17.0,5.67,17.0,6.5S16.33,8.0,15.5,8.0H3.0C2.45,8.0,2.0,8.45,2.0,9.0v0.0c0.0,0.55,0.45,1.0,1.0,1.0h12.5C17.7,10.0,19.43,7.96,18.91,5.67ZM18.4,11.0L3.0,11.0c-0.55,0.0,-1.0,0.45,-1.0,1.0v0.0c0.0,0.55,0.45,1.0,1.0,1.0h15.5c0.83,0.0,1.5,0.67,1.5,1.5c0.0,0.63,-0.38,1.16,-0.93,1.39c-0.36,0.15,-0.57,0.51,-0.57,0.9v0.0c0.0,0.73,0.76,1.21,1.43,0.91c1.43,-0.64,2.35,-2.21,2.0,-3.93C21.59,12.13,20.07,11.0,18.4,11.0Z"/></svg>Noxo AirLog</a>
+  <button class="burger" popovertarget="menu" aria-label="Menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+  <div class="links" id="menu" popover onclick="this.hidePopover()"><a href="../#features">Features</a><a href="../#setup">Setup</a><a href="../#privacy">Privacy</a><a href="../#about">About me</a><a href="../devices/">Devices</a><a href="../changelog/" aria-current="page">What’s new</a><a href="https://github.com/Macina222/noxo-airlog">GitHub</a></div>
+ </nav>
+</header>
+<main>
+ <section>
+  <h1>What’s new</h1>
+  <p>Every version of Noxo AirLog, newest first.</p>
+ </section>
+ <section id="versions" aria-live="polite">
+  <p id="status">Loading the versions from GitHub…</p>
+  <noscript><p>This list needs JavaScript. You can also <a href="https://github.com/Macina222/noxo-airlog/releases">read it on GitHub</a>.</p></noscript>
+ </section>
+</main>
+<footer><span>Noxo AirLog is open source under the MIT License.</span><span>Not affiliated with or endorsed by Dyson.</span><a href="#top">Back to top</a></footer>
+<script>
+// The release notes on GitHub are the only copy, so a new release shows up here by itself. Same small Markdown as the app's "What's changed".
+const esc=s=>s.replace(/[&<>"]/g,c=>`&#${c.charCodeAt()};`);
+const inline=s=>esc(s).replace(/\*\*(.+?)\*\*/g,"<strong>$1</strong>").replace(/\[([^\]]+)\]\((https:[^)\s]+)\)/g,'<a href="$2">$1</a>');
+function notes(md){
+ let out="",list=false;
+ for(const line of md.split(/\r?\n/).map(l=>l.trim())){
+  const item=line.startsWith("- ");
+  if(line&&item!=list){out+=item?"<ul>":"</ul>";list=item}
+  if(!line)continue;
+  const head=line.match(/^\*\*([^*]+)\*\*$/),it=line.match(/^_(.+)_$/);
+  out+=item?`<li>${inline(line.slice(2))}</li>`:head?`<h3>${esc(head[1])}</h3>`:it?`<p><em>${inline(it[1])}</em></p>`:`<p>${inline(line)}</p>`;
+ }
+ return out+(list?"</ul>":"");
+}
+fetch("https://api.github.com/repos/Macina222/noxo-airlog/releases?per_page=100").then(r=>r.ok?r.json():Promise.reject()).then(all=>{
+ document.getElementById("versions").innerHTML=all.filter(r=>!r.draft&&!r.prerelease).map(r=>{
+  const v=r.tag_name.replace(/^v/,""),name=(r.name||"").split(" - ").slice(1).join(" - ");
+  const day=new Date(r.published_at).toLocaleDateString("en-GB",{day:"numeric",month:"long",year:"numeric"});
+  return `<article class="version" id="${esc(r.tag_name)}"><div><h2>${esc(v)}</h2><p>${day}</p><p><a href="${esc(r.html_url)}">Download ${esc(v)}</a></p></div><div>${name?`<p class="title">${esc(name)}</p>`:""}${notes(r.body||"")}</div></article>`;
+ }).join("");
+ if(location.hash)document.getElementById(location.hash.slice(1))?.scrollIntoView();
+}).catch(()=>{document.getElementById("status").innerHTML='Couldn’t load the versions. <a href="https://github.com/Macina222/noxo-airlog/releases">Read them on GitHub</a>.'});
+</script>
+</body>
+</html>
