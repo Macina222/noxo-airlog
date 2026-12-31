@@ -12,7 +12,7 @@ body:
     id: model
     attributes:
       label: Purifier model
-      description: As shown in the MyDyson app, e.g. "Purifier Hot+Cool Formaldehyde HP09"
+      description: As shown in the MyDyson app, e.g. "Purifier Humidify+Cool PH2 De-NOx"
     validations:
       required: true
   - type: input

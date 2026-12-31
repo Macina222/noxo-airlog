@@ -6,9 +6,10 @@ steps (first launch, or **Set up collector**); this page is the long version.
 
 ## Supported purifiers
 
-| Purifier | Product type |
-| --- | --- |
-| Dyson Purifier Humidify+Cool Formaldehyde (PH04) | 358K |
+| Purifier | Product type | Status |
+| --- | --- | --- |
+| Dyson Purifier Humidify+Cool PH2 De-NOx (PH05) | 358K | Tested |
+| Dyson Purifier Humidify+Cool Formaldehyde (PH04) | 358K | Not tested yet, should work (same product type) |
 
 More are coming: every new model needs a short report from someone who owns it. **Not on the list?** Go
 through the steps below up to [Connect your purifier](#connect-your-purifier). `setup.py` sees that your

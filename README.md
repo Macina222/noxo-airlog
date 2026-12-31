@@ -1,6 +1,6 @@
 # Noxo AirLog
 
-An **Android app for Dyson air purifiers**: monitoring, controlling, scheduling and predicting maintenance of the **Dyson Purifier Humidify+Cool Formaldehyde (PH04)**, fed by a small always-on collector that logs the purifier over local MQTT. Current version: **[2.0](https://github.com/Macina222/noxo-airlog/releases/latest)**. Not affiliated with or endorsed by Dyson; "Dyson" is used only to say which devices it works with.
+An **Android app for Dyson air purifiers**: monitoring, controlling, scheduling and predicting maintenance of the **Dyson Purifier Humidify+Cool PH2 De-NOx (PH05)**, fed by a small always-on collector that logs the purifier over local MQTT. Current version: **[2.0](https://github.com/Macina222/noxo-airlog/releases/latest)**. Not affiliated with or endorsed by Dyson; "Dyson" is used only to say which devices it works with.
 
 **Website:** [macina222.github.io/noxo-airlog](https://macina222.github.io/noxo-airlog/)
 
@@ -8,7 +8,17 @@ An **Android app for Dyson air purifiers**: monitoring, controlling, scheduling 
 
 | Purifier | Product type | Status |
 | --- | --- | --- |
-| Dyson Purifier Humidify+Cool Formaldehyde (PH04) | 358K | ✅ Supported |
+| Dyson Purifier Humidify+Cool PH2 De-NOx (PH05) | 358K | ✅ Tested |
+| Dyson Purifier Humidify+Cool Formaldehyde (PH04) | 358K | Not tested yet, should work (same product type) |
+
+**How to check your model**
+
+- In the MyDyson app: open My products. The full name is on the card, for example "Purifier Humidify+Cool PH2 De-NOx".
+  The app may not show the short code used in shops, such as PH05.
+- On the purifier: the label with the serial number is on the bottom of the base, or under the filter on some older
+  models. [Dyson support](https://www.dyson.com/serial-number-help) can tell you the model from that number.
+
+You don't need to look for the product type: `setup.py` reads it from your Dyson account.
 
 More models will come, but each one needs a short report from someone who owns it. Have a different Dyson
 purifier? Run `python collector/setup.py`: it notices the unsupported model and offers to make a report

@@ -92,10 +92,12 @@ footer{padding:30px var(--gut) 44px;color:var(--soft);font-size:16px;display:fle
 .sub footer{margin-top:clamp(72px,10vw,150px)}
 .sub a[aria-current]{text-decoration:underline}
 .sub .btn{background:#6D4AFF;border-color:#6D4AFF;color:#fff}
-.sub section p a:not(.btn),.version li a{color:var(--violet);font-weight:600}
+.sub section p a:not(.btn),.version li a,ul.how a{color:var(--violet);font-weight:600}
 .list,.version ul{list-style:none;padding:0}
 .list{margin-top:26px}.list li{border-top:1px solid var(--line);padding:18px 0}
 .list h3{font-size:23px;font-weight:650;line-height:1.25}.version h3{font-size:19px;font-weight:650;line-height:1.3}.list p{margin-top:4px}
+h3.how{font-size:19px;font-weight:650;line-height:1.3;margin-top:26px}h3.how+p{margin-top:8px}
+ul.how{padding-left:1.1em}ul.how li{color:var(--soft);max-width:52ch;margin-top:8px}ul.how li::marker{color:var(--violet)}ul.how strong{color:var(--text);font-weight:600}
 .version{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,8fr);gap:16px clamp(32px,6vw,100px);border-top:1px solid var(--line);padding-block:clamp(36px,4vw,60px)}
 .version h2+p{margin-top:10px}.version p+p{margin-top:10px}
 .version .title{color:var(--text);font-size:23px;font-weight:600;line-height:1.3;margin:0 0 26px}
